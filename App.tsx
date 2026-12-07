@@ -480,7 +480,17 @@ function HearthApp() {
             )}
           </Tab.Navigator>
         </NavigationContainer>
-        <ActivityRunModal lastRun={activities.lastRun} devices={devices} stateStore={runtime.stateStore} onRetryFailed={activities.retryFailed} onDismiss={activities.dismissRun} />
+        <ActivityRunModal
+          lastRun={activities.lastRun}
+          devices={devices}
+          stateStore={runtime.stateStore}
+          commandEngine={runtime.commandEngine}
+          helpOpen={activities.helpOpen}
+          onOpenHelp={activities.openHelp}
+          onCloseHelp={activities.closeHelp}
+          onRetryFailed={activities.retryFailed}
+          onDismiss={activities.dismissRun}
+        />
         <StatusBar style="light" />
         </IphoneSafeAreaEmulation>
       </SafeAreaProvider>

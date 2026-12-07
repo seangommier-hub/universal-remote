@@ -96,6 +96,9 @@ interface DeviceListScreenProps {
   /** Most recent household runs from the Pi, newest first. */
   activityHistory: ActivityRun[];
   onRunActivity: (activity: Activity) => void;
+  /** Name of the activity that just ran, while Help/Fix is on offer for it (ADR-HEARTH-240); null hides the Help chip. */
+  helpActivityName?: string | null;
+  onOpenHelp?: () => void;
   onCreateActivity: () => void;
   onEditActivity: (activity: Activity) => void;
   onRemoveActivity: (activity: Activity) => void;
@@ -138,6 +141,8 @@ export function DeviceListScreen({
   activityProgress,
   activityHistory,
   onRunActivity,
+  helpActivityName,
+  onOpenHelp,
   onCreateActivity,
   onEditActivity,
   onRemoveActivity,
@@ -272,6 +277,20 @@ export function DeviceListScreen({
           <Ionicons name="add" size={16} color={theme.accentEnd} />
           <Text style={styles.newSceneLabel}>New Activity</Text>
         </Pressable>
+        {helpActivityName && onOpenHelp ? (
+          <Pressable
+            style={({ pressed }) => [styles.sceneChip, styles.newSceneChip, pressed && styles.cardPressed]}
+            onPress={onOpenHelp}
+            accessibilityRole="button"
+            accessibilityLabel={`Help with ${helpActivityName}`}
+            accessibilityHint="Fix a device the activity didn't turn on, turn off, or switch input on."
+          >
+            <Ionicons name="help-buoy-outline" size={16} color={theme.accentEnd} />
+            <Text style={styles.newSceneLabel} numberOfLines={1}>
+              Help: {helpActivityName}
+            </Text>
+          </Pressable>
+        ) : null}
         {activities.map((activity) => {
           const running = activityProgress?.activityId === activity.id ? activityProgress : null;
           return (

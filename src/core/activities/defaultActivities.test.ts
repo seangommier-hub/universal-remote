@@ -99,8 +99,8 @@ describe("buildAllOnActivity", () => {
     const activity = buildAllOnActivity([tv, receiver, roku, xbox], "gen-1", NOW);
     expect(activity.name).toBe(ALL_ON_ACTIVITY_NAME);
     expect(activity.steps).toEqual([
-      { kind: "command", deviceId: "tv", capability: "power" },
-      { kind: "command", deviceId: "receiver", capability: "power" },
+      { kind: "command", deviceId: "tv", capability: "power", ensure: "on" },
+      { kind: "command", deviceId: "receiver", capability: "power", ensure: "on" },
       { kind: "command", deviceId: "xbox", capability: "powerOn" },
     ]);
   });
@@ -117,8 +117,8 @@ describe("buildAllOffActivity", () => {
     expect(activity.name).toBe(ALL_OFF_ACTIVITY_NAME);
     expect(activity.steps).toEqual([
       { kind: "command", deviceId: "roku", capability: "powerOff" },
-      { kind: "command", deviceId: "receiver", capability: "power" },
-      { kind: "command", deviceId: "tv", capability: "power" },
+      { kind: "command", deviceId: "receiver", capability: "power", ensure: "off" },
+      { kind: "command", deviceId: "tv", capability: "power", ensure: "off" },
     ]);
   });
 

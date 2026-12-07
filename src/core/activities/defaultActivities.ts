@@ -56,15 +56,16 @@ export function shouldOfferDefaultActivities(devices: Device[], existingActiviti
   return !hasAllOn && !hasAllOff;
 }
 
-function commandStep(deviceId: string, capability: CapabilityId): CommandStep {
-  return { kind: "command", deviceId, capability };
+/** A toggle used to turn something on or off says which way (ADR-HEARTH-240), so re-running "All On" can't switch an already-on device off. */
+function commandStep(deviceId: string, capability: CapabilityId, ensure: "on" | "off"): CommandStep {
+  return capability === "power" ? { kind: "command", deviceId, capability, ensure } : { kind: "command", deviceId, capability };
 }
 
 /** Builds the "All On" draft: one power-on step per capable device, in device-list order (ADR-HEARTH-200 -- no cross-brand receiver/streamer ordering exists elsewhere in this codebase to defer to, so this is the sensible fallback the task called for). Steps leave onFail unset, the same "keep going" default a hand-built step gets from newActivityDraft. */
 export function buildAllOnActivity(devices: Device[], id: string, nowIso: string): Activity {
   const steps = devices.reduce<CommandStep[]>((acc, device) => {
     const capability = powerOnCapabilityFor(device);
-    if (capability) acc.push(commandStep(device.id, capability));
+    if (capability) acc.push(commandStep(device.id, capability, "on"));
     return acc;
   }, []);
   return newActivityDraft(id, ALL_ON_ACTIVITY_NAME, steps, nowIso);
@@ -74,7 +75,7 @@ export function buildAllOnActivity(devices: Device[], id: string, nowIso: string
 export function buildAllOffActivity(devices: Device[], id: string, nowIso: string): Activity {
   const steps = [...devices].reverse().reduce<CommandStep[]>((acc, device) => {
     const capability = powerOffCapabilityFor(device);
-    if (capability) acc.push(commandStep(device.id, capability));
+    if (capability) acc.push(commandStep(device.id, capability, "off"));
     return acc;
   }, []);
   return newActivityDraft(id, ALL_OFF_ACTIVITY_NAME, steps, nowIso);

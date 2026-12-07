@@ -165,6 +165,23 @@ export const POWER_ON_SETUP_WINDOW_MS = 90000;
 // behind the Live TV app the TV starts at boot.
 export const POWER_ON_SETUP_SETTLE_MS = 1500;
 const LG_HOME_APP_ID = "com.webos.app.home";
+const LG_POWER_STATE_URI = "ssap://com.webos.service.tvpower/power/getPowerState";
+/** ADR-HEARTH-241: how long to wait for a TV whose socket stayed up in standby to finish waking before the power-on setup. */
+export const STANDBY_WAKE_TIMEOUT_MS = 20000;
+export const STANDBY_WAKE_POLL_MS = 1000;
+/** Used when the TV can't report its power state at all: give it this long to wake, then run the setup anyway. */
+export const STANDBY_WAKE_FALLBACK_MS = 4000;
+
+/**
+ * ADR-HEARTH-241: webOS power states. "Active Standby" (Quick Start+) and "Suspend" keep the network, and often the
+ * SSAP socket, alive while the screen is off, so a live socket alone does not mean the TV is on.
+ */
+export function powerFromLgState(state: unknown): "on" | "off" | undefined {
+  if (typeof state !== "string") return undefined;
+  if (state === "Active" || state === "Screen Off" || state === "Screen Saver") return "on";
+  if (state === "Active Standby" || state === "Suspend" || state === "Power Off") return "off";
+  return undefined;
+}
 
 const RECONNECT_BASE_DELAY_MS = 2000;
 const RECONNECT_MAX_DELAY_MS = 30000;
@@ -478,6 +495,43 @@ export class LgWebOsDriver implements DeviceDriver {
   private async probeAndSyncVolume(device: Device, client: LgWebOsClient): Promise<void> {
     const payload = await client.call("ssap://audio/getVolume");
     this.patchValues(device.id, { volume: payload.volume, muted: payload.mute });
+    // ADR-HEARTH-241: keep `power` observed, not assumed. Best-effort: an older TV without this call keeps its last value.
+    const power = await this.readPowerState(client);
+    if (power) this.patchValues(device.id, { power });
+  }
+
+  /** The TV's own power state, or undefined when it can't say (call unsupported or failed). */
+  private async readPowerState(client: LgWebOsClient): Promise<"on" | "off" | undefined> {
+    try {
+      const payload = await client.call(LG_POWER_STATE_URI);
+      return powerFromLgState(payload?.state);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * ADR-HEARTH-241 (Sean, 2026-12-06: power-on still landed on the static screen with the old volume). When the TV
+   * was in standby with its socket still up, Wake-on-LAN wakes it without any reconnect, so connect()'s power-on setup
+   * never ran. Wait here until the TV reports itself on, then run the same setup.
+   */
+  private async runSetupAfterStandbyWake(device: Device, client: LgWebOsClient): Promise<void> {
+    const startedAt = Date.now();
+    let sawPowerState = false;
+    while (Date.now() - startedAt < STANDBY_WAKE_TIMEOUT_MS) {
+      await new Promise((resolve) => setTimeout(resolve, STANDBY_WAKE_POLL_MS));
+      if (this.clients.get(device.id) !== client) return; // the socket dropped: connect() will run the setup instead
+      const power = await this.readPowerState(client);
+      if (power !== undefined) sawPowerState = true;
+      if (power === "on" || (!sawPowerState && Date.now() - startedAt >= STANDBY_WAKE_FALLBACK_MS)) {
+        if (this.pendingPowerOnSetup.get(device.id) === undefined) return; // already handled elsewhere
+        this.pendingPowerOnSetup.delete(device.id);
+        this.patchValues(device.id, { power: "on" });
+        await this.runPowerOnSetup(device, client);
+        return;
+      }
+    }
+    logger.warn(LOG_SCOPE, `${device.name} didn't report itself on after Wake-on-LAN; skipped the power-on setup`);
   }
 
   /** True only if this TV's live socket answers a cheap request right now (ADR-HEARTH-138). */
@@ -621,14 +675,21 @@ export class LgWebOsDriver implements DeviceDriver {
       throw new Error(`Cannot power on ${device.name} — no known MAC address for Wake-on-LAN yet (it needs to have been seen on the network at least once)`);
     }
     if (device.config && typeof hwaddr !== "string") device.config.hwaddr = mac;
-    // ADR-HEARTH-235: a TV that is already connected is already on; leave its screen and volume alone.
-    if (this.states.get(device.id)?.connection === "connected" && this.clients.has(device.id)) {
+    // ADR-HEARTH-235/241: leave a TV that is genuinely on alone. A live socket alone isn't proof (standby keeps it up),
+    // so ask the TV itself; only a confirmed "on" skips the Home + volume setup.
+    const client = this.clients.get(device.id);
+    const connected = this.states.get(device.id)?.connection === "connected" && client !== undefined;
+    // A TV that can't report its power state keeps the old rule (connected = on).
+    const reportedPower = connected && client ? await this.readPowerState(client) : undefined;
+    const reallyOn = connected && reportedPower !== "off";
+    if (reallyOn) {
       this.pendingPowerOnSetup.delete(device.id);
     } else {
       this.pendingPowerOnSetup.set(device.id, Date.now());
     }
     await sendWakeOnLan(mac);
     this.startWakeBurst(device);
+    if (!reallyOn && connected && client) void this.runSetupAfterStandbyWake(device, client);
     const state: DeviceState = {
       connection: this.states.get(device.id)?.connection ?? "disconnected",
       values: { ...this.states.get(device.id)?.values, lastAction: "powerOn" },

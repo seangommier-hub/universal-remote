@@ -149,7 +149,7 @@ export function ActivityEditorScreen(props: ActivityEditorScreenProps) {
           <View key={device.id} style={editorStyles.deviceSection}>
             <Text style={editorStyles.deviceName}>{device.name}</Text>
             <View style={editorStyles.chipRow}>
-              {commandChoicesFor(device, inputsOf(device.id)).map((choice) => (
+              {commandChoicesFor(device, inputsOf(device.id), { powerIntent: true }).map((choice) => (
                 <CapabilityButton key={choice.key} label={choice.label} onPress={() => setSteps((current) => appendStep(current, commandStepFromChoice(device.id, choice)))} />
               ))}
               <CapabilityButton label="Wait until on" icon="hourglass-outline" onPress={() => setSteps((current) => appendStep(current, newWaitStep(device.id)))} />

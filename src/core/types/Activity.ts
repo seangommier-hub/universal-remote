@@ -13,7 +13,16 @@ export interface CommandStep {
   capability: CapabilityId;
   args?: Record<string, unknown>;
   onFail?: StepFailurePolicy;
+  /**
+   * Only for the shared `power` toggle (ADR-HEARTH-240): what the step is meant to leave the device as. Lets the
+   * runner skip a toggle that would undo a device that is already on (or off), and lets Help/Fix know what to fix.
+   * Absent on steps saved before it existed, which keep the old send-it-anyway behaviour.
+   */
+  ensure?: PowerTarget;
 }
+
+/** The power state a step is meant to leave its device in (ADR-HEARTH-240). */
+export type PowerTarget = "on" | "off";
 
 /** Pauses the run for a fixed time (e.g. let a TV finish booting). */
 export interface DelayStep {
@@ -85,6 +94,8 @@ export interface StepResult {
   index: number;
   status: StepStatus;
   error?: string;
+  /** Phone-only explanation shown in results, e.g. "Already on" for a step the runner left out (ADR-HEARTH-240). Never sent to the Pi: buildActivityRun copies only index/status/error. */
+  note?: string;
 }
 
 /** Everything a finished run reports to Family Command Center (POST activity-runs). */

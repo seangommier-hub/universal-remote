@@ -1,6 +1,6 @@
 import { CapabilityId, StreamingService } from "../types/Capability";
 import { Device } from "../types/Device";
-import { ActivityStep, CommandStep } from "../types/Activity";
+import { ActivityStep, CommandStep, PowerTarget } from "../types/Activity";
 
 export const CAPABILITY_LABELS: Partial<Record<CapabilityId, string>> = {
   power: "Power",
@@ -66,6 +66,17 @@ export interface StepChoice {
   label: string;
   capability: CapabilityId;
   args?: Record<string, unknown>;
+  /** Set on the "Power On"/"Power Off" choices a toggle-only device gets in the activity editor (ADR-HEARTH-240). */
+  ensure?: PowerTarget;
+}
+
+export interface CommandChoiceOptions {
+  /**
+   * Activity editor only: give a device that has just the `power` toggle explicit "Power On" / "Power Off" choices
+   * (the toggle plus `ensure`), so the runner can skip a toggle that would undo it. Remote button maps never ask for
+   * this -- a button is a live toggle, and the Pi's button-map schema has no `ensure` field.
+   */
+  powerIntent?: boolean;
 }
 
 /** True when a live state value is a usable list of selectable inputs. */
@@ -78,10 +89,16 @@ function choice(capability: CapabilityId, label: string, args?: Record<string, u
 }
 
 /** Everything a device can be asked to do in a step, driven by the capabilities it declares (inputs come from its live state). */
-export function commandChoicesFor(device: Device, liveInputs: unknown): StepChoice[] {
-  const choices: StepChoice[] = device.capabilities
+export function commandChoicesFor(device: Device, liveInputs: unknown, options: CommandChoiceOptions = {}): StepChoice[] {
+  const toggleOnly = device.capabilities.includes("power") && !device.capabilities.includes("powerOn") && !device.capabilities.includes("powerOff");
+  const choices: StepChoice[] = [];
+  if (options.powerIntent && toggleOnly) {
+    choices.push({ ...choice("power", "Power On"), key: "power:ensure-on", ensure: "on" });
+    choices.push({ ...choice("power", "Power Off"), key: "power:ensure-off", ensure: "off" });
+  }
+  device.capabilities
     .filter((capability) => NO_ARG_CAPABILITIES.has(capability))
-    .map((capability) => choice(capability, CAPABILITY_LABELS[capability] ?? capability));
+    .forEach((capability) => choices.push(choice(capability, capability === "power" && options.powerIntent && toggleOnly ? "Power (toggle)" : CAPABILITY_LABELS[capability] ?? capability)));
   if (device.capabilities.includes("setVolume")) {
     VOLUME_PRESETS.forEach((volume) => choices.push(choice("setVolume", `Volume ${volume}`, { volume })));
   }
@@ -106,6 +123,7 @@ export const WAIT_CONDITIONS: readonly { key: string; label: string; stateKey: s
 export function commandStepFromChoice(deviceId: string, picked: StepChoice): CommandStep {
   const step: CommandStep = { kind: "command", deviceId, capability: picked.capability };
   if (picked.args) step.args = picked.args;
+  if (picked.ensure) step.ensure = picked.ensure;
   return step;
 }
 
@@ -123,6 +141,7 @@ function describeCommand(step: CommandStep, name: string, liveInputs: unknown): 
     return `${name}: launch ${(service && STREAMING_SERVICE_LABELS[service]) ?? String(service ?? "app")}`;
   }
   if (step.capability === "setVolume") return `${name}: volume ${String(step.args?.volume ?? "")}`.trim();
+  if (step.capability === "power" && step.ensure) return `${name}: Power ${step.ensure === "on" ? "On" : "Off"}`;
   return `${name}: ${CAPABILITY_LABELS[step.capability] ?? step.capability}`;
 }
 

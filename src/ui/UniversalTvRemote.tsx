@@ -39,6 +39,8 @@ import { useResponsiveScale } from "./useResponsiveScale";
 import { SwipeBackEdge } from "./SwipeBackEdge";
 import { useUniversalSleepTimer } from "./useUniversalSleepTimer";
 import { UtilityActionsRow } from "./UtilityActionsRow";
+import { useVolumeLock } from "./useVolumeLock";
+import { VolumeTargetRow } from "./VolumeTargetRow";
 import { VolumeChannelCard } from "./VolumeChannelCard";
 
 interface UniversalTvRemoteProps {
@@ -58,6 +60,8 @@ interface UniversalTvRemoteProps {
    * screen in App.tsx — moved in here per real-device feedback (2026-09-10): "tv name should be
    * next to the back button separated by |". */
   onBack: () => void;
+  /** The household's devices, for the volume lock's speaker choices (ADR-HEARTH-240). Omitted = no volume lock. */
+  devices?: Device[];
 }
 
 const MAX_CHANNEL_DIGITS = 4; // no real-world channel number needs more than this; guards against a runaway digit sequence being sent to the device
@@ -74,7 +78,7 @@ const MS_PER_SECOND = 1000;
  * (Home/Menu/Mute/Back/...), KeypadCard/KeyboardCard (the Keypad/Keyboard tabs) and
  * SleepTimerModal — each a small, single-purpose file under src/ui/.
  */
-export function UniversalTvRemote({ device, commandEngine, stateStore, onReconnect, onRePair, onRename, onBack }: UniversalTvRemoteProps) {
+export function UniversalTvRemote({ device, commandEngine, stateStore, onReconnect, onRePair, onRename, onBack, devices = [] }: UniversalTvRemoteProps) {
   // See DiscoverDevicesScreen.tsx's identical comment — a hardcoded paddingTop guessed for an
   // iPhone notch never accounted for Android's own, differently-sized status bar.
   const insets = useSafeAreaInsets();
@@ -123,6 +127,7 @@ export function UniversalTvRemote({ device, commandEngine, stateStore, onReconne
   // indication why, is exactly the kind of silent failure the reconnect-banner work this session
   // was already trying to eliminate. Auto-dismisses so a transient miss doesn't linger.
   const [commandError, setCommandError] = useState("");
+  const volumeLock = useVolumeLock(device, devices);
   const commandErrorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Sean: "it shouldn't require scrolling." A device with every section active (LG: power,
   // volume/channel, keypad, d-pad, back/home/menu) genuinely doesn't fit one screen — the
@@ -243,7 +248,7 @@ export function UniversalTvRemote({ device, commandEngine, stateStore, onReconne
   }
 
   function send(capability: CapabilityId, args?: Record<string, unknown>) {
-    commandEngine.execute({ deviceId: device.id, capability, args }).then((result) => {
+    commandEngine.execute({ deviceId: volumeLock.route(capability), capability, args }).then((result) => {
       if (result.success) return;
       if (commandErrorTimer.current) clearTimeout(commandErrorTimer.current);
       setCommandError(result.error?.message ?? "Command failed");
@@ -490,6 +495,9 @@ export function UniversalTvRemote({ device, commandEngine, stateStore, onReconne
           commandCenterStatus={commandCenter.status}
           onCallCommandCenter={commandCenter.call}
         />
+      )}
+      {volumeLock.available && (has(device, "volumeUp") || has(device, "volumeDown")) && (
+        <VolumeTargetRow targetName={volumeLock.target?.name ?? device.name} locked={volumeLock.target !== null} onCycle={volumeLock.cycle} />
       )}
         </>
       )}

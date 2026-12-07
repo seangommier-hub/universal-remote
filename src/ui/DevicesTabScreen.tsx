@@ -292,6 +292,7 @@ export function DevicesTabScreen({
           device={screen.device}
           commandEngine={runtime.commandEngine}
           stateStore={runtime.stateStore}
+          devices={devices}
           onReconnect={() => onReconnect(screen.device)}
           onRePair={canRePair(screen.device) ? () => onRePair(screen.device) : undefined}
           onRename={handleRename}
@@ -456,6 +457,8 @@ export function DevicesTabScreen({
           activityProgress={activities.progress}
           activityHistory={activities.history}
           onRunActivity={(activity) => (activities.progress ? activities.cancelRun() : activities.run(activity))}
+          helpActivityName={activities.lastRun?.surface === "modal" && !activities.progress ? activities.lastRun.activity.name : null}
+          onOpenHelp={activities.openHelp}
           onCreateActivity={() => setScreen({ name: "edit-activity" })}
           onEditActivity={(activity) => setScreen({ name: "edit-activity", editingActivity: activity })}
           onRemoveActivity={activities.removeActivity}

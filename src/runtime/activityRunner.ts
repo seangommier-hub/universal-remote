@@ -2,7 +2,8 @@ import { randomUUID } from "expo-crypto";
 import { CommandEngine } from "../core/engine/CommandEngine";
 import { StateStore } from "../core/state/StateStore";
 import { CommandResult } from "../core/types/Command";
-import { Activity, ActivityStep, CommandStep, StepResult, WaitForStep } from "../core/types/Activity";
+import { Activity, ActivityStep, CommandStep, PowerTarget, StepResult, WaitForStep } from "../core/types/Activity";
+import { DeviceState } from "../core/types/DeviceState";
 import { CapabilityId } from "../core/types/Capability";
 import { logger } from "../core/logging/logger";
 import { notifyHomeAssistant } from "./haOutgoingWebhook";
@@ -116,7 +117,29 @@ function canRetry(step: CommandStep, attempt: { result?: CommandResult; thrown?:
   return attempt.result?.error?.code === "driver_error" && !NON_IDEMPOTENT_CAPABILITIES.has(step.capability);
 }
 
+/** What a step is meant to leave its device as: discrete powerOn/powerOff, or a `power` toggle that says which way via `ensure` (ADR-HEARTH-240). */
+export function powerTargetOf(step: CommandStep): PowerTarget | null {
+  if (step.capability === "powerOn") return "on";
+  if (step.capability === "powerOff") return "off";
+  if (step.capability === "power" && (step.ensure === "on" || step.ensure === "off")) return step.ensure;
+  return null;
+}
+
+/**
+ * ADR-HEARTH-240 (Harmony lesson: never assume, never undo). A power step is left out only when the device is
+ * live-connected and itself reports the target power state, so a toggle can't switch off a TV that is already on and
+ * a discrete power-on doesn't re-run its power-on setup (LG: Home + volume 10) mid-show. Anything less certain
+ * (disconnected, unknown, no power value, an IR-only device) sends the step exactly as before.
+ */
+export function alreadySatisfiedNote(step: CommandStep, state: DeviceState): string | null {
+  const target = powerTargetOf(step);
+  if (!target || state.connection !== "connected" || state.values.power !== target) return null;
+  return target === "on" ? "Already on" : "Already off";
+}
+
 async function runCommandStep(index: number, step: CommandStep, deps: ActivityRunDeps, activityName: string, signal?: AbortSignal): Promise<StepOutcome> {
+  const already = alreadySatisfiedNote(step, deps.stateStore.get(step.deviceId));
+  if (already) return { result: { index, status: "ok", note: already }, halt: false };
   const retries = retriesFor(step);
   let attemptNumber = 0;
   for (;;) {
