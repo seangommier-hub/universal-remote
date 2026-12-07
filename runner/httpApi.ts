@@ -58,12 +58,13 @@ async function handleExecute(executor: DeviceExecutor, req: IncomingMessage, res
 }
 
 async function handleRunActivity(executor: DeviceExecutor, req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const body = (await readJsonBody(req, res, MAX_ACTIVITY_BODY_BYTES)) as { activity?: unknown; runId?: unknown } | undefined;
+  const body = (await readJsonBody(req, res, MAX_ACTIVITY_BODY_BYTES)) as { activity?: unknown; runId?: unknown; interactive?: unknown } | undefined;
   if (body === undefined) return;
   const activity = normalizeActivity(body?.activity, new Date().toISOString());
   if (!activity) return sendJson(res, HTTP_BAD_REQUEST, { error: "expected {activity, runId?}" });
   const runId = typeof body?.runId === "string" ? body.runId : undefined;
-  sendJson(res, HTTP_OK, await runActivityHeadless(activity, executor, { runId }));
+  // ADR-HEARTH-238: Family Command Center sets interactive for a physical remote's button press.
+  sendJson(res, HTTP_OK, await runActivityHeadless(activity, executor, { runId, interactive: body?.interactive === true }));
 }
 
 function isAuthorized(req: IncomingMessage, secret: string | undefined): boolean {

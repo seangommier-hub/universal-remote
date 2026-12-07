@@ -23,6 +23,9 @@ export class DeviceExecutor {
 
   /** Runs one capability on one device; never throws, failures come back as a CommandResult. */
   async execute(deviceId: string, capability: CapabilityId, args?: Record<string, unknown>): Promise<CommandResult> {
+    // ADR-HEARTH-238: powerOn (Wake-on-LAN) is for a device that is off, so it can't be gated on a
+    // live connection -- the driver sends it with no connection, then reconnects on its own.
+    if (capability === "powerOn") return this.runtime.commandEngine.execute({ deviceId, capability, args });
     const connectError = await this.connect(deviceId);
     if (connectError) {
       return { success: false, deviceId, capability, timestamp: Date.now(), error: { code: "driver_error", message: connectError } };
@@ -33,6 +36,14 @@ export class DeviceExecutor {
   /** Last-known state for a device, or null when the device isn't in the runner's device list. */
   getState(deviceId: string): DeviceState | null {
     return this.runtime.deviceRegistry.get(deviceId) ? this.runtime.stateStore.get(deviceId) : null;
+  }
+
+  /** What the device's driver can do (ADR-HEARTH-238), or [] for a device the runner doesn't know. */
+  capabilitiesOf(deviceId: string): CapabilityId[] {
+    const device = this.runtime.deviceRegistry.get(deviceId);
+    const driver = device && this.runtime.driverRegistry.get(device.driverId);
+    if (!device) return [];
+    return driver && !driver.hasDynamicCapabilities ? driver.getCapabilities() : device.capabilities;
   }
 
   /** Ids and names of the devices this runner controls. */

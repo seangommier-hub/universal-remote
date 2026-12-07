@@ -109,3 +109,62 @@ test("the run keeps the caller's runId", async () => {
   const result = await runActivityHeadless(activity([{ kind: "delay", ms: 0 }]), new FakeExecutor(), { runId: "fixed-run" });
   expect(result.runId).toBe("fixed-run");
 });
+
+// ADR-HEARTH-238: a physical remote's button press runs interactively.
+describe("interactive (physical remote) runs", () => {
+  const LG_CAPS: CapabilityId[] = ["powerOn", "powerOff", "volumeUp", "volumeDown", "directionalNavigation", "selectPlayPause", "back", "home"];
+
+  class LgExecutor extends FakeExecutor {
+    capabilitiesOf(deviceId: string): CapabilityId[] {
+      return deviceId === "living" ? LG_CAPS : ["power", "powerOff", "volumeUp"];
+    }
+  }
+
+  const press = (deviceId: string, capability: CapabilityId, args?: Record<string, unknown>) => activity([{ kind: "command", deviceId, capability, ...(args ? { args } : {}) }]);
+
+  test("volume, d-pad, Back and Home are sent, where a schedule would skip them", async () => {
+    for (const capability of ["volumeUp", "back", "home", "directionalNavigation"] as CapabilityId[]) {
+      const executor = new LgExecutor();
+      const interactive = await runActivityHeadless(press("living", capability), executor, { now: () => NOW, interactive: true });
+      expect(interactive.steps[0].status).toBe("ok");
+      expect(executor.sent).toEqual([{ deviceId: "living", capability }]);
+      const scheduled = await runActivityHeadless(press("living", capability), new LgExecutor(), { now: () => NOW });
+      expect(scheduled.steps[0].status).toBe("skipped");
+    }
+  });
+
+  test("Power on an LG that is off (no connection) sends powerOn", async () => {
+    const executor = new LgExecutor();
+    executor.connectError = "unreachable";
+    const result = await runActivityHeadless(press("living", "power"), executor, { now: () => NOW, interactive: true });
+    expect(result.steps[0].status).toBe("ok");
+    expect(executor.sent).toEqual([{ deviceId: "living", capability: "powerOn" }]);
+  });
+
+  test("Power on an LG that is on sends powerOff", async () => {
+    const executor = new LgExecutor();
+    executor.states.set("living", stateOf("on"));
+    await runActivityHeadless(press("living", "power"), executor, { now: () => NOW, interactive: true });
+    expect(executor.sent).toEqual([{ deviceId: "living", capability: "powerOff" }]);
+  });
+
+  test("Select on an LG becomes selectPlayPause (the LG's OK button)", async () => {
+    const executor = new LgExecutor();
+    await runActivityHeadless(press("living", "select"), executor, { now: () => NOW, interactive: true });
+    expect(executor.sent).toEqual([{ deviceId: "living", capability: "selectPlayPause" }]);
+  });
+
+  test("Power on a toggle-power device (Sony) is a real toggle when pressed by a person", async () => {
+    const executor = new LgExecutor();
+    executor.states.set("den", stateOf("off"));
+    await runActivityHeadless(press("den", "power"), executor, { now: () => NOW, interactive: true });
+    expect(executor.sent).toEqual([{ deviceId: "den", capability: "power" }]);
+  });
+
+  test("schedules are unchanged: Power on an off device still sends nothing", async () => {
+    const executor = new LgExecutor();
+    executor.states.set("den", stateOf("off"));
+    await runActivityHeadless(press("den", "power"), executor, { now: () => NOW });
+    expect(executor.sent).toEqual([]);
+  });
+});
