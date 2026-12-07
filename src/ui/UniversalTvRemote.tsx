@@ -300,6 +300,15 @@ export function UniversalTvRemote({ device, commandEngine, stateStore, onReconne
     send("textEntry", { text: char });
   }
 
+  // ADR-HEARTH-239: YouTube's search bar ignores typed keys (it has its own letter grid), so the
+  // typed text is sent as a YouTube search instead. The echo line is what was typed.
+  function searchYouTube() {
+    const query = keyboardInput.trim();
+    if (!query) return;
+    send("appSearch", { service: "youtube", query });
+    setKeyboardInput("");
+  }
+
   function pressKeyboardBackspace() {
     setKeyboardInput(backspaceEcho);
     send("textEntry", { backspace: true });
@@ -504,6 +513,7 @@ export function UniversalTvRemote({ device, commandEngine, stateStore, onReconne
           canSubmit={has(device, "selectPlayPause") || has(device, "select")}
           onKey={pressKeyboardKey}
           onBackspace={pressKeyboardBackspace}
+          onSearchYouTube={has(device, "appSearch") ? searchYouTube : undefined}
           onEnter={() => {
             setKeyboardInput("");
             pressKeypadEnter();

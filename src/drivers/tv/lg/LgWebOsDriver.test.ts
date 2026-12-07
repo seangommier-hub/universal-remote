@@ -401,6 +401,25 @@ describe("LgWebOsDriver", () => {
     expect((await driver.getState(device)).values.volume).toBe(0);
   });
 
+  // ADR-HEARTH-239: YouTube draws its own letter grid, so a search is sent as a launch deep link.
+  test("appSearch opens YouTube on a search results deep link", async () => {
+    await connectDriver(driver);
+    const socket = MockWebSocket.latest();
+    const resultPromise = driver.executeCommand(device, { deviceId: device.id, capability: "appSearch", args: { service: "youtube", query: " lo-fi beats & rain " } });
+    const sent = JSON.parse(socket.sentMessages[socket.sentMessages.length - 1]);
+    expect(sent.uri).toBe("ssap://system.launcher/launch");
+    expect(sent.payload).toEqual({ id: "youtube.leanback.v4", contentId: "https://www.youtube.com/results?search_query=lo-fi+beats+%26+rain" });
+    socket.simulateMessage({ type: "response", id: sent.id, payload: { returnValue: true } });
+    const result = await resultPromise;
+    expect(result.state?.lastLaunchedAppId).toBe("youtube.leanback.v4");
+  });
+
+  test("appSearch refuses an empty query or an app without a search link", async () => {
+    await connectDriver(driver);
+    await expect(driver.executeCommand(device, { deviceId: device.id, capability: "appSearch", args: { service: "youtube", query: "  " } })).rejects.toThrow(/non-empty/);
+    await expect(driver.executeCommand(device, { deviceId: device.id, capability: "appSearch", args: { service: "netflix", query: "x" } })).rejects.toThrow(/only supports YouTube/);
+  });
+
   // ADR-HEARTH-179: setVolume sets an exact, already-known value — unlike volumeUp/volumeDown
   // above, it must NOT pay a second ssap://audio/getVolume round trip to confirm what was just sent.
   test("setVolume sends the exact value and reports it optimistically, with no read-back", async () => {
