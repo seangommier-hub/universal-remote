@@ -39,6 +39,7 @@ import { appNavigationRef } from "./src/ui/appNavigation";
 import { useActivities } from "./src/ui/useActivities";
 import { ActivityRunModal } from "./src/ui/ActivityRunModal";
 import { FeederTabScreen } from "./src/ui/FeederTabScreen";
+import { PantryTabScreen } from "./src/ui/PantryTabScreen";
 import { BedtimeScreen } from "./src/ui/BedtimeScreen";
 import { useKidMode } from "./src/ui/useKidMode";
 import { theme } from "./src/ui/theme";
@@ -476,6 +477,11 @@ function HearthApp() {
                   onRemove={handleRemoveDevice}
                 />
               )}
+            </Tab.Screen>
+            )}
+            {PERSONAL_HARDWARE_ENABLED && !kid.settings.enabled && (
+            <Tab.Screen name="Pantry" options={{ tabBarIcon: ({ color, size }) => <Ionicons name="barcode-outline" size={size} color={color} /> }}>
+              {() => <PantryTabScreen />}
             </Tab.Screen>
             )}
           </Tab.Navigator>
