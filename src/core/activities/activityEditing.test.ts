@@ -26,6 +26,36 @@ describe("commandChoicesFor", () => {
   });
 });
 
+describe("power intent choices (ADR-HEARTH-240)", () => {
+  const samsung: Device = { id: "sam", name: "Bedroom TV", category: "tv", manufacturer: "Samsung", driverId: "samsung", capabilities: ["power", "mute"] };
+
+  test("the activity editor gives a toggle-only device Power On / Power Off choices that carry ensure", () => {
+    const choices = commandChoicesFor(samsung, undefined, { powerIntent: true });
+    expect(choices.map((c) => c.label)).toEqual(["Power On", "Power Off", "Power (toggle)", "Mute"]);
+    expect(commandStepFromChoice("sam", choices[0])).toEqual({ kind: "command", deviceId: "sam", capability: "power", ensure: "on" });
+    expect(commandStepFromChoice("sam", choices[2])).toEqual({ kind: "command", deviceId: "sam", capability: "power" });
+  });
+
+  test("remote button maps (no powerIntent) are unchanged: one plain Power toggle, never ensure", () => {
+    const choices = commandChoicesFor(samsung, undefined);
+    expect(choices.map((c) => c.label)).toEqual(["Power", "Mute"]);
+    expect(choices.some((c) => c.ensure)).toBe(false);
+  });
+
+  test("devices with discrete power don't get the extra choices", () => {
+    expect(commandChoicesFor(tv, inputs, { powerIntent: true }).filter((c) => c.capability === "power")).toEqual([]);
+  });
+
+  test("describes an ensure toggle as Power On / Power Off", () => {
+    expect(describeStep({ kind: "command", deviceId: "sam", capability: "power", ensure: "off" }, [samsung], () => undefined)).toBe("Bedroom TV: Power Off");
+  });
+
+  test("buildActivityRun never sends the phone-only note to the Pi", () => {
+    const run = buildActivityRun({ runId: "r", activityId: "a", activityName: "A", startedAt: "s", finishedAt: "f", steps: [{ index: 0, status: "ok", note: "Already on" }] }, "Sean");
+    expect(run.steps).toEqual([{ index: 0, status: "ok" }]);
+  });
+});
+
 describe("describeStep", () => {
   const inputsOf = () => inputs;
   test("describes each kind in plain language", () => {

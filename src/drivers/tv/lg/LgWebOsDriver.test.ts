@@ -1,4 +1,4 @@
-import { LgWebOsDriver, LG_WEBOS_DRIVER_ID, POWER_ON_SETUP_SETTLE_MS, POWER_ON_VOLUME } from "./LgWebOsDriver";
+import { LgWebOsDriver, LG_WEBOS_DRIVER_ID, POWER_ON_SETUP_SETTLE_MS, POWER_ON_VOLUME, powerFromLgState, STANDBY_WAKE_POLL_MS, STANDBY_WAKE_TIMEOUT_MS } from "./LgWebOsDriver";
 import { flushMicrotasks, installMockWebSocket, MockWebSocket } from "../../../testUtils/mockWebSocket";
 import { Device } from "../../../core/types/Device";
 import { loadFamilyCommandCenterConfigSafely } from "../../../discovery/familyCommandCenterConfig";
@@ -1340,6 +1340,66 @@ describe("LgWebOsDriver reconnect burst after Wake-on-LAN", () => {
     await jest.advanceTimersByTimeAsync(0);
     const last = JSON.parse(socket.sentMessages[socket.sentMessages.length - 1]);
     expect(last.uri).toBe("ssap://com.webos.service.networkinput/getPointerInputSocket");
+  });
+
+  // ADR-HEARTH-241: Quick Start+ standby keeps the socket up, so Wake-on-LAN wakes the TV with no reconnect at all.
+  async function connectOff(): Promise<MockWebSocket> {
+    const connectPromise = driver.connect(offDevice).catch(() => undefined);
+    await answerLatestAttempt();
+    await connectPromise;
+    return MockWebSocket.latest();
+  }
+
+  function lastSent(socket: MockWebSocket): { id: string; uri: string; payload?: unknown } {
+    return JSON.parse(socket.sentMessages[socket.sentMessages.length - 1]);
+  }
+
+  async function reply(socket: MockWebSocket, payload: Record<string, unknown>): Promise<void> {
+    socket.simulateMessage({ type: "response", id: lastSent(socket).id, payload: { returnValue: true, ...payload } });
+    await flushMicrotasks();
+  }
+
+  test("Power On from standby with the socket still up waits for the TV to wake, then sets volume 10 and Home", async () => {
+    const socket = await connectOff();
+    const command = driver.executeCommand(offDevice, powerOn);
+    await flushMicrotasks();
+    expect(lastSent(socket).uri).toBe("ssap://com.webos.service.tvpower/power/getPowerState");
+    await reply(socket, { state: "Active Standby" });
+    await command;
+    expect(mockSendWakeOnLan).toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(STANDBY_WAKE_POLL_MS);
+    expect(lastSent(socket).uri).toBe("ssap://com.webos.service.tvpower/power/getPowerState");
+    await reply(socket, { state: "Active Standby" }); // still waking
+    await jest.advanceTimersByTimeAsync(STANDBY_WAKE_POLL_MS);
+    await reply(socket, { state: "Active" });
+
+    await jest.advanceTimersByTimeAsync(POWER_ON_SETUP_SETTLE_MS);
+    expect(lastSent(socket)).toMatchObject({ uri: "ssap://audio/setVolume", payload: { volume: 10 } });
+    await reply(socket, {});
+    expect(lastSent(socket)).toMatchObject({ uri: "ssap://system.launcher/launch", payload: { id: "com.webos.app.home" } });
+    expect((await driver.getState(offDevice)).values.power).toBe("on");
+  });
+
+  test("Power On on a TV that reports itself Active leaves its screen and volume alone", async () => {
+    const socket = await connectOff();
+    const command = driver.executeCommand(offDevice, powerOn);
+    await flushMicrotasks();
+    await reply(socket, { state: "Active" });
+    await command;
+    const sent = socket.sentMessages.length;
+    await jest.advanceTimersByTimeAsync(STANDBY_WAKE_TIMEOUT_MS);
+    const uris = socket.sentMessages.slice(sent).map((m) => JSON.parse(m).uri);
+    expect(uris).not.toContain("ssap://audio/setVolume");
+    expect(uris).not.toContain("ssap://system.launcher/launch");
+  });
+
+  test("powerFromLgState maps webOS power states", () => {
+    expect(powerFromLgState("Active")).toBe("on");
+    expect(powerFromLgState("Screen Off")).toBe("on");
+    expect(powerFromLgState("Active Standby")).toBe("off");
+    expect(powerFromLgState("Suspend")).toBe("off");
+    expect(powerFromLgState(undefined)).toBeUndefined();
   });
 
   test("a normal reconnect (no Power On from Hearth) leaves the screen and volume alone", async () => {

@@ -14,6 +14,8 @@ import { syncActivities } from "../runtime/activitySync";
 
 const LOG_SCOPE = "useActivities";
 const HISTORY_LIMIT = 10;
+/** How long the home screen keeps offering Help for a finished run (ADR-HEARTH-240). */
+export const HELP_OFFER_MS = 10 * 60_000;
 
 export interface ActivityProgress {
   activityId: string;
@@ -44,6 +46,7 @@ export function useActivities({ commandEngine, stateStore, client = familyComman
   const [local, setLocal] = useState<ActivityLocalState>(emptyLocalState());
   const [progress, setProgress] = useState<ActivityProgress | null>(null);
   const [lastRun, setLastRun] = useState<LastActivityRun | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [history, setHistory] = useState<ActivityRun[]>([]);
   const [memberName, setMemberNameState] = useState<string | undefined>();
   const localRef = useRef(local);
@@ -133,6 +136,7 @@ export function useActivities({ commandEngine, stateStore, client = familyComman
       if (controller.current) return;
       controller.current = new AbortController();
       setLastRun(null);
+      setHelpOpen(false);
       const result = await runActivity(activity, { commandEngine, stateStore }, {
         signal: controller.current.signal,
         onProgress: (p) => setProgress({ activityId: activity.id, index: p.index, total: p.total }),
@@ -160,7 +164,22 @@ export function useActivities({ commandEngine, stateStore, client = familyComman
   }, [lastRun, commandEngine, stateStore, finishRun]);
 
   const cancelRun = useCallback(() => controller.current?.abort(), []);
-  const dismissRun = useCallback(() => setLastRun(null), []);
+  const dismissRun = useCallback(() => {
+    setHelpOpen(false);
+    setLastRun(null);
+  }, []);
+  const openHelp = useCallback(() => setHelpOpen(true), []);
+  const closeHelp = useCallback(() => {
+    setHelpOpen(false);
+    setLastRun(null);
+  }, []);
+
+  // The Help offer lapses after a while so the home screen doesn't carry a stale chip; an open Help card stays.
+  useEffect(() => {
+    if (!lastRun || helpOpen) return;
+    const timer = setTimeout(() => setLastRun(null), HELP_OFFER_MS);
+    return () => clearTimeout(timer);
+  }, [lastRun, helpOpen]);
 
   const updateMemberName = useCallback((name: string) => {
     setMemberNameState(name.trim() || undefined);
@@ -171,6 +190,9 @@ export function useActivities({ commandEngine, stateStore, client = familyComman
     activities: local.activities,
     progress,
     lastRun,
+    helpOpen,
+    openHelp,
+    closeHelp,
     history,
     memberName,
     newActivityId,

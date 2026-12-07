@@ -258,3 +258,64 @@ describe("retry helpers", () => {
     expect(merged).toEqual([{ index: 0, status: "ok" }, { index: 1, status: "ok" }, { index: 2, status: "skipped" }]);
   });
 });
+
+describe("state-aware power steps (ADR-HEARTH-240)", () => {
+  function depsWith(connection: "connected" | "disconnected" | "unknown", values: Record<string, unknown>) {
+    const engine = { execute: jest.fn(alwaysOk) };
+    const stateStore = { get: jest.fn(() => ({ connection, values, lastUpdated: 0 })) };
+    return { engine, deps: { commandEngine: engine, stateStore } };
+  }
+
+  test("a discrete power-on is left out when the device is connected and reports on", async () => {
+    const { deps, engine } = depsWith("connected", { power: "on" });
+    const result = await runActivity(makeActivity([cmd("tv", "powerOn")]), deps);
+    expect(engine.execute).not.toHaveBeenCalled();
+    expect(result.steps).toEqual([{ index: 0, status: "ok", note: "Already on" }]);
+  });
+
+  test("a power toggle with ensure on is left out when already on, so it can't switch the TV off", async () => {
+    const { deps, engine } = depsWith("connected", { power: "on" });
+    const result = await runActivity(makeActivity([cmd("tv", "power", { ensure: "on" })]), deps);
+    expect(engine.execute).not.toHaveBeenCalled();
+    expect(result.steps[0]).toEqual({ index: 0, status: "ok", note: "Already on" });
+  });
+
+  test("a power toggle with ensure off is left out when already off", async () => {
+    const { deps, engine } = depsWith("connected", { power: "off" });
+    const result = await runActivity(makeActivity([cmd("lamp", "power", { ensure: "off" })]), deps);
+    expect(engine.execute).not.toHaveBeenCalled();
+    expect(result.steps[0].note).toBe("Already off");
+  });
+
+  test("sends when the device reports the opposite state", async () => {
+    const { deps, engine } = depsWith("connected", { power: "off" });
+    await runActivity(makeActivity([cmd("tv", "power", { ensure: "on" }), cmd("tv", "powerOn")]), deps);
+    expect(engine.execute).toHaveBeenCalledTimes(2);
+  });
+
+  test("sends when the device isn't live-connected, even if its last value matches", async () => {
+    for (const connection of ["disconnected", "unknown"] as const) {
+      const { deps, engine } = depsWith(connection, { power: "on" });
+      await runActivity(makeActivity([cmd("tv", "powerOn")]), deps);
+      expect(engine.execute).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  test("sends when the device reports no power value (IR-only devices)", async () => {
+    const { deps, engine } = depsWith("connected", {});
+    await runActivity(makeActivity([cmd("cable", "power", { ensure: "on" })]), deps);
+    expect(engine.execute).toHaveBeenCalledTimes(1);
+  });
+
+  test("a plain toggle without ensure keeps the old always-send behaviour", async () => {
+    const { deps, engine } = depsWith("connected", { power: "on" });
+    await runActivity(makeActivity([cmd("tv", "power")]), deps);
+    expect(engine.execute).toHaveBeenCalledTimes(1);
+  });
+
+  test("an already-satisfied step is not offered for retry", async () => {
+    const { deps } = depsWith("connected", { power: "on" });
+    const result = await runActivity(makeActivity([cmd("tv", "powerOn")]), deps);
+    expect(retryableIndexes(result.steps)).toEqual([]);
+  });
+});

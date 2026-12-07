@@ -16,6 +16,8 @@ interface ActivityResultsCardProps {
   inputsOf: (deviceId: string) => unknown;
   onRetryFailed: () => void;
   onDismiss: () => void;
+  /** Opens Help/Fix for this run (ADR-HEARTH-240); absent where there's nothing to open it in (the editor's test run). */
+  onOpenHelp?: () => void;
 }
 
 const STATUS_ICON = { ok: "checkmark-circle", failed: "close-circle", skipped: "remove-circle-outline" } as const;
@@ -27,7 +29,7 @@ function headline(name: string, steps: StepResult[], cancelled: boolean): string
 }
 
 /** Per-step ok / failed / skipped results of a run, with a button to re-run whatever did not finish. */
-export function ActivityResultsCard({ activity, steps, cancelled, devices, inputsOf, onRetryFailed, onDismiss }: ActivityResultsCardProps) {
+export function ActivityResultsCard({ activity, steps, cancelled, devices, inputsOf, onRetryFailed, onDismiss, onOpenHelp }: ActivityResultsCardProps) {
   const canRetry = retryableIndexes(steps).length > 0;
   return (
     <View style={cardStyles.card}>
@@ -42,12 +44,14 @@ export function ActivityResultsCard({ activity, steps, cancelled, devices, input
                 {definition ? describeStep(definition, devices, inputsOf) : `Step ${step.index + 1}`}
               </Text>
               {step.error ? <Text style={cardStyles.errorText}>{step.error}</Text> : null}
+              {step.note ? <Text style={cardStyles.noteText}>{step.note}</Text> : null}
             </View>
           </View>
         );
       })}
       <View style={cardStyles.actions}>
         <CapabilityButton label="Dismiss" variant="ghost" onPress={onDismiss} />
+        {onOpenHelp && <CapabilityButton label="Something not right?" onPress={onOpenHelp} />}
         {canRetry && <CapabilityButton label="Retry failed steps" variant="accent" onPress={onRetryFailed} />}
       </View>
     </View>
@@ -69,5 +73,6 @@ const cardStyles = {
   rowText: { flex: 1 },
   stepText: { color: theme.textSecondary, fontSize: theme.type.label },
   errorText: { color: theme.statusError, fontSize: theme.type.caption },
-  actions: { flexDirection: "row" as const, justifyContent: "flex-end" as const, gap: theme.spacing.sm, marginTop: theme.spacing.xs },
+  noteText: { color: theme.textTertiary, fontSize: theme.type.caption },
+  actions: { flexDirection: "row" as const, flexWrap: "wrap" as const, justifyContent: "flex-end" as const, gap: theme.spacing.sm, marginTop: theme.spacing.xs },
 };
