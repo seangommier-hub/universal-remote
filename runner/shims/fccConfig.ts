@@ -16,3 +16,9 @@ export async function loadFamilyCommandCenterConfig(): Promise<FccConnection | n
 export async function saveFamilyCommandCenterConfig(): Promise<void> {
   throw new Error("The runner never saves Family Command Center config; it is read-only from its own config file.");
 }
+
+/** ADR-HEARTH-238: the app's Keychain-safe loader (ADR-HEARTH-232/234). The runner has no Keychain,
+ * so it is the same read. Missing here, every runner build since ADR-HEARTH-232 failed to bundle. */
+export async function loadFamilyCommandCenterConfigSafely(): Promise<FccConnection | null> {
+  return connection;
+}

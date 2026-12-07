@@ -21,12 +21,16 @@ export interface ActivityExecutor {
   execute(deviceId: string, capability: CapabilityId, args?: Record<string, unknown>): Promise<CommandResult>;
   getState(deviceId: string): DeviceState | null;
   listDevices(): Array<{ id: string; name: string; driverId: string }>;
+  /** ADR-HEARTH-238: optional so older test fakes keep working; [] means "unknown". */
+  capabilitiesOf?(deviceId: string): CapabilityId[];
 }
 
 export interface HeadlessRunOptions {
   runId?: string;
   signal?: AbortSignal;
   now?: () => number;
+  /** ADR-HEARTH-238: a physical remote's button press (someone is holding the remote), not a schedule. */
+  interactive?: boolean;
 }
 
 function fail(deviceId: string, capability: CapabilityId, message: string): CommandResult {
@@ -52,6 +56,25 @@ async function guardedToggle(executor: ActivityExecutor, deviceId: string, args:
   return executor.execute(deviceId, capability, args);
 }
 
+/** ADR-HEARTH-238: a remote button press, sent the way that device actually does it. The remote's
+ * slots are generic ("power", "select"); an LG has separate powerOn/powerOff and folds Select into
+ * selectPlayPause. Power is a real toggle here, because a person pressed it: on -> off, off -> on. */
+async function interactiveCommand(executor: ActivityExecutor, deviceId: string, capability: CapabilityId, args: Record<string, unknown> | undefined): Promise<CommandResult> {
+  const capabilities = new Set<string>(executor.capabilitiesOf?.(deviceId) ?? []);
+  const supports = (c: string) => capabilities.size === 0 || capabilities.has(c);
+  if (capability === "power" && !supports("power") && (capabilities.has("powerOn") || capabilities.has("powerOff"))) {
+    const connectError = await executor.connect(deviceId);
+    const isOn = !connectError && executor.getState(deviceId)?.values.power !== "off";
+    if (isOn && capabilities.has("powerOff")) return executor.execute(deviceId, "powerOff", args);
+    if (capabilities.has("powerOn")) return executor.execute(deviceId, "powerOn", args);
+    return fail(deviceId, capability, connectError ?? "This device can't be turned on remotely");
+  }
+  if ((capability === "select" || capability === "playPause") && !supports(capability) && capabilities.has("selectPlayPause")) {
+    return executor.execute(deviceId, "selectPlayPause", args);
+  }
+  return executor.execute(deviceId, capability, args);
+}
+
 function turnStepIntoNoop(step: ActivityStep): ActivityStep {
   return step.kind === "delay" ? step : { kind: "delay", ms: 0 };
 }
@@ -70,7 +93,8 @@ function applyNotes(steps: StepResult[], activity: Activity, blocked: Map<number
 export async function runActivityHeadless(activity: Activity, executor: ActivityExecutor, options: HeadlessRunOptions = {}): Promise<ActivityRunResult> {
   const now = options.now ?? Date.now;
   const drivers = new Map(executor.listDevices().map((device) => [device.id, device.driverId]));
-  const blocked = new Map(unsupportedHeadlessSteps(activity, (id) => drivers.get(id)).map(({ index, reason }) => [index, reason]));
+  const interactive = options.interactive === true;
+  const blocked = new Map(unsupportedHeadlessSteps(activity, (id) => drivers.get(id), interactive).map(({ index, reason }) => [index, reason]));
   if (blocked.size > 0) logger.warn(LOG_SCOPE, "steps not runnable unattended", { activityId: activity.id, blocked: [...blocked.keys()] });
   const runnable: Activity = { ...activity, steps: activity.steps.map((step, index) => (blocked.has(index) ? turnStepIntoNoop(step) : step)) };
   const notes = new Map<string, string>();
@@ -79,9 +103,11 @@ export async function runActivityHeadless(activity: Activity, executor: Activity
     {
       commandEngine: {
         execute: (command) =>
-          command.capability === TOGGLE_POWER_CAPABILITY
-            ? guardedToggle(executor, command.deviceId, command.args, notes, now)
-            : executor.execute(command.deviceId, command.capability, command.args),
+          interactive
+            ? interactiveCommand(executor, command.deviceId, command.capability, command.args)
+            : command.capability === TOGGLE_POWER_CAPABILITY
+              ? guardedToggle(executor, command.deviceId, command.args, notes, now)
+              : executor.execute(command.deviceId, command.capability, command.args),
       },
       stateStore: { get: (deviceId) => executor.getState(deviceId) ?? { connection: "unknown", values: {}, lastUpdated: 0 } },
     },
