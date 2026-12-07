@@ -19,9 +19,11 @@ Every LG command depends on one chain, and each link is single and unredundant:
 1. **Phone -> Pi relay.** iOS can't trust the TV's `wss://3001` certificate (ADR-HEARTH-014), so the
    phone never talks to the LG directly. Every command goes through the Family Command Center WS
    relay on the Pi.
-2. **Pi -> Kids Wi-Fi -> TV.** The LG sits on the Pi's own Kids Wi-Fi (`ap0`, `10.20.30.40`,
-   adr/0146). Power On is a Wake-on-LAN packet that the Pi sends too.
-3. **The Pi's one radio carries both the uplink and `ap0`.** The chip only allows both on the same
+2. **Pi -> TV, and Power On too.** The downstairs LG is on the main home network
+   (`192.168.1.218`, family-command-center adr/0274/0275). Power On is a Wake-on-LAN packet the Pi
+   sends. (Corrected 2026-12-06: this ADR first said the LG was on the Kids Wi-Fi `ap0` at
+   `10.20.30.40`. That address is from adr/0146 in September and isn't the TV's current address.)
+3. **The Pi's one radio carries both its uplink and the Kids Wi-Fi `ap0`.** The chip only allows both on the same
    channel. The router changes its 5 GHz channel on its own (seen on 36/44/56/149/153/157/161).
    When that happens, the Pi's uplink or `ap0` drops, and rejoining can be refused for 5-30 minutes
    (`ASSOC-REJECT status_code=16`, adr/0282). The uplink was also measured weak (-69 to -74 dBm).
@@ -30,7 +32,7 @@ Every LG command depends on one chain, and each link is single and unredundant:
    channel is still not pinned.
 
 So when the app says the TV is disconnected or buttons do nothing, the usual cause is the Pi's
-Wi-Fi, not the app or the TV. The app already does what it can on its side: an 8 s heartbeat,
+own Wi-Fi link dropping (every LG command and Power On go through the Pi), not the app or the TV. The app already does what it can on its side: an 8 s heartbeat,
 reconnect on foreground and network change, a fast retry burst after Power On, auto Wake-on-LAN,
 and real relay error messages (ADR-HEARTH-132/138/144/227/234).
 
@@ -40,11 +42,10 @@ and real relay error messages (ADR-HEARTH-132/138/144/227/234).
    `ap0`'s channel, so the Pi's two networks never conflict again. No cost, a few minutes.
 2. **Install the ALFA AWUS036ACM on the Pi** and move `ap0` onto it, so the Kids Wi-Fi has its own
    radio. Must follow the no-blind-network-switch rule (keep the built-in radio as the rollback).
-3. **Or move the LG onto the main router Wi-Fi.** This takes `ap0` out of the TV path, but the
-   relay is still needed (iOS certificate). Only if the LG doesn't need Kids Wi-Fi filtering
-   (adr/0340).
-4. **Physical remote over IR** (Hearth V11 ADR-006): needs no network at all, so the TV stays
-   controllable while any of the above is down. The phone app keeps working alongside it.
+   Either of 1 or 2 stops the Pi's uplink being dragged around by `ap0`.
+3. **Physical remote** (Hearth V11 ADR-006 v2): IR needs no network at all, and its Wi-Fi
+   power-on talks to the TV directly on the main network (the ESP32 accepts the TV's certificate,
+   which iOS won't), so it doesn't depend on the Pi either. The phone app keeps working alongside it.
 
 ## Decision
 
