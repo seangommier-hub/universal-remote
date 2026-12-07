@@ -151,6 +151,20 @@ function requireConfig(device: Device): LgWebOsConfig {
 // with backoff, until it's back — rather than surfacing a permanently "disconnected" device that
 // waits on a human to notice and tap something. Capped at 30s between attempts so this settles
 // into a low-noise background retry rather than hammering the relay/TV forever at full speed.
+// ADR-HEARTH-235 (2026-12-06, Sean): "the hearth app is starting the tv on a static type screen,
+// the black and white scrambled pixels, instead of the home menu on the lg tv" and "set it to set
+// the volume to 10 on the powering on." A Wake-on-LAN power-on brings the TV back to whatever it
+// was last showing; when that was the Live TV tuner with no antenna signal, the screen is snow.
+// After a power-on that Hearth itself sent, the first successful connect opens the webOS Home
+// screen and sets the volume to 10. Only Hearth's own Power On triggers this (never a reconnect
+// after a network blip, and never a TV that was already on), and only within the window below.
+export const POWER_ON_VOLUME = 10;
+export const POWER_ON_SETUP_WINDOW_MS = 90000;
+// Let the TV finish bringing up its last input before replacing it, so Home is not pushed
+// behind the Live TV app the TV starts at boot.
+export const POWER_ON_SETUP_SETTLE_MS = 1500;
+const LG_HOME_APP_ID = "com.webos.app.home";
+
 const RECONNECT_BASE_DELAY_MS = 2000;
 const RECONNECT_MAX_DELAY_MS = 30000;
 
@@ -218,6 +232,8 @@ export class LgWebOsDriver implements DeviceDriver {
   // can tear down the old one before it's replaced — mirrors how `clients` itself is swapped out,
   // just for a subscription instead of the whole socket.
   private playbackUnsubscribes = new Map<string, () => void>();
+  /** ADR-HEARTH-235: device id -> time Hearth sent its own Power On (Wake-on-LAN). */
+  private pendingPowerOnSetup = new Map<string, number>();
 
   private bumpGeneration(deviceId: string): number {
     const next = (this.generations.get(deviceId) ?? 0) + 1;
@@ -411,7 +427,47 @@ export class LgWebOsDriver implements DeviceDriver {
     await this.refreshInputList(device, client);
     await this.refreshApps(device, client);
     this.subscribeToPlaybackState(device, client);
+    const poweredOnAt = this.pendingPowerOnSetup.get(device.id);
+    if (poweredOnAt !== undefined) {
+      this.pendingPowerOnSetup.delete(device.id);
+      if (Date.now() - poweredOnAt <= POWER_ON_SETUP_WINDOW_MS) {
+        // Not awaited: connect() (and the UI's "connected" state) must not wait on this.
+        void this.runPowerOnSetup(device, client);
+      }
+    }
   }
+
+  /** ADR-HEARTH-235: after Hearth's own Power On, open the webOS Home screen (instead of the
+   * last input, which can be a no-signal Live TV tuner showing snow) and set the volume to
+   * POWER_ON_VOLUME. Best-effort: a failure is logged and never breaks the connection. */
+  private async runPowerOnSetup(device: Device, client: LgWebOsClient): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, POWER_ON_SETUP_SETTLE_MS));
+    if (this.clients.get(device.id) !== client) return; // superseded or disconnected meanwhile
+    // Volume first: it is one quick request on the main socket, so it never waits behind the Home
+    // fallback below (which may have to open the pointer socket).
+    try {
+      await client.call("ssap://audio/setVolume", { volume: POWER_ON_VOLUME });
+      this.patchValues(device.id, { volume: POWER_ON_VOLUME, muted: false });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      logger.warn(LOG_SCOPE, `Could not set the power-on volume on ${device.name}`, { message });
+    }
+    if (this.clients.get(device.id) !== client) return;
+    try {
+      await client.call("ssap://system.launcher/launch", { id: LG_HOME_APP_ID });
+      this.patchValues(device.id, { lastAction: "home", playbackState: "stopped" });
+    } catch (err) {
+      // Older webOS (before the full-screen Home app) only has the launcher bar, opened by the HOME key.
+      try {
+        await client.sendButton("HOME");
+        this.patchValues(device.id, { lastAction: "home", playbackState: "stopped" });
+      } catch (fallbackErr) {
+        const message = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
+        logger.warn(LOG_SCOPE, `Could not open the Home screen on ${device.name} after power on`, { message, first: err instanceof Error ? err.message : String(err) });
+      }
+    }
+  }
+
 
   /** ADR-HEARTH-179: the heartbeat's own liveness probe already calls ssap://audio/getVolume every
    * HEARTBEAT_INTERVAL_MS — this feeds that same response into cached state instead of discarding
@@ -450,6 +506,7 @@ export class LgWebOsDriver implements DeviceDriver {
 
   async disconnect(device: Device): Promise<void> {
     this.stopHeartbeat(device.id);
+    this.pendingPowerOnSetup.delete(device.id);
     this.bumpGeneration(device.id); // invalidates any connect() still in flight for this device
     this.wakeBursts.stop(device.id);
     this.clearReconnectTimer(device.id);
@@ -563,6 +620,12 @@ export class LgWebOsDriver implements DeviceDriver {
       throw new Error(`Cannot power on ${device.name} — no known MAC address for Wake-on-LAN yet (it needs to have been seen on the network at least once)`);
     }
     if (device.config && typeof hwaddr !== "string") device.config.hwaddr = mac;
+    // ADR-HEARTH-235: a TV that is already connected is already on; leave its screen and volume alone.
+    if (this.states.get(device.id)?.connection === "connected" && this.clients.has(device.id)) {
+      this.pendingPowerOnSetup.delete(device.id);
+    } else {
+      this.pendingPowerOnSetup.set(device.id, Date.now());
+    }
     await sendWakeOnLan(mac);
     this.startWakeBurst(device);
     const state: DeviceState = {
@@ -593,13 +656,17 @@ export class LgWebOsDriver implements DeviceDriver {
         await client.call("ssap://system/turnOff");
         this.patchValues(device.id, { power: "off" });
         return;
+      // ADR-HEARTH-235: volume is now held down for continuous change, several steps a second. A
+      // getVolume read-back after every step doubled the traffic to the TV for no visible gain, so
+      // each step patches the cached level by one and the heartbeat's periodic getVolume
+      // (probeAndSyncVolume) corrects any drift, the same way setVolume below already works.
       case "volumeUp":
         await client.call("ssap://audio/volumeUp");
-        await this.refreshVolumeState(device, client);
+        this.stepCachedVolume(device.id, 1);
         return;
       case "volumeDown":
         await client.call("ssap://audio/volumeDown");
-        await this.refreshVolumeState(device, client);
+        this.stepCachedVolume(device.id, -1);
         return;
       case "setVolume": {
         const target = command.args?.volume;
@@ -800,6 +867,12 @@ export class LgWebOsDriver implements DeviceDriver {
       const message = err instanceof Error ? err.message : String(err);
       logger.warn(LOG_SCOPE, `Could not subscribe to live playback state for ${device.name}`, { message });
     }
+  }
+
+  private stepCachedVolume(deviceId: string, delta: number): void {
+    const current = this.states.get(deviceId)?.values.volume;
+    if (typeof current !== "number") return; // unknown until the next heartbeat read
+    this.patchValues(deviceId, { volume: Math.max(0, Math.min(100, current + delta)), muted: false });
   }
 
   private async refreshVolumeState(device: Device, client: LgWebOsClient): Promise<void> {

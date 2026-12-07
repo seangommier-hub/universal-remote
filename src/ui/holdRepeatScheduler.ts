@@ -21,6 +21,14 @@
 export const HOLD_REPEAT_INITIAL_DELAY_MS = 400; // matches CapabilityButton's own onLongPress delay -- the point a press reads as "held", not "tapped"
 export const HOLD_REPEAT_INTERVAL_MS = 150; // a real remote's own d-pad repeat cadence; paced and predictable, unlike manual tap-spam
 
+// ADR-HEARTH-235 (2026-12-06, Sean: "fix the volume and channel control to more reflect a normal
+// remote that can be held down for continuous change of both"): the volume and channel rockers
+// reuse this same scheduler. Volume steps at roughly a real TV remote's own volume-repeat rate;
+// channel steps slower, because each channel change makes the TV retune and a faster cadence just
+// queues changes the viewer never sees.
+export const VOLUME_HOLD_REPEAT_INTERVAL_MS = 180;
+export const CHANNEL_HOLD_REPEAT_INTERVAL_MS = 550;
+
 export class HoldRepeatScheduler {
   private initialTimer: ReturnType<typeof setTimeout> | null = null;
   private repeatTimer: ReturnType<typeof setInterval> | null = null;

@@ -1,4 +1,4 @@
-import { HOLD_REPEAT_INITIAL_DELAY_MS, HOLD_REPEAT_INTERVAL_MS, HoldRepeatScheduler } from "./holdRepeatScheduler";
+import { CHANNEL_HOLD_REPEAT_INTERVAL_MS, HOLD_REPEAT_INITIAL_DELAY_MS, HOLD_REPEAT_INTERVAL_MS, HoldRepeatScheduler, VOLUME_HOLD_REPEAT_INTERVAL_MS } from "./holdRepeatScheduler";
 
 describe("HoldRepeatScheduler", () => {
   beforeEach(() => jest.useFakeTimers());
@@ -70,5 +70,21 @@ describe("HoldRepeatScheduler", () => {
     expect(repeatAction).toHaveBeenCalledTimes(1); // just the immediate fire, delay not yet elapsed
     jest.advanceTimersByTime(1 + 50);
     expect(repeatAction).toHaveBeenCalledTimes(2);
+  });
+
+  // ADR-HEARTH-235: volume and channel rockers hold-to-repeat at their own cadences.
+  test("a held volume button steps at the volume cadence; a held channel button steps slower", () => {
+    const volume = jest.fn();
+    const channel = jest.fn();
+    const volumeScheduler = new HoldRepeatScheduler(HOLD_REPEAT_INITIAL_DELAY_MS, VOLUME_HOLD_REPEAT_INTERVAL_MS);
+    const channelScheduler = new HoldRepeatScheduler(HOLD_REPEAT_INITIAL_DELAY_MS, CHANNEL_HOLD_REPEAT_INTERVAL_MS);
+    volumeScheduler.start(volume);
+    channelScheduler.start(channel);
+    jest.advanceTimersByTime(HOLD_REPEAT_INITIAL_DELAY_MS + 2000);
+    volumeScheduler.stop();
+    channelScheduler.stop();
+    expect(volume).toHaveBeenCalledTimes(1 + Math.floor(2000 / VOLUME_HOLD_REPEAT_INTERVAL_MS));
+    expect(channel).toHaveBeenCalledTimes(1 + Math.floor(2000 / CHANNEL_HOLD_REPEAT_INTERVAL_MS));
+    expect(CHANNEL_HOLD_REPEAT_INTERVAL_MS).toBeGreaterThan(VOLUME_HOLD_REPEAT_INTERVAL_MS);
   });
 });
