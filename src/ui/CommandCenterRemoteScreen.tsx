@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, GestureResponderEvent, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SwipeBackEdge } from "./SwipeBackEdge";
 import { logger } from "../core/logging/logger";
 import { loadFamilyCommandCenterConfig } from "../discovery/familyCommandCenterConfig";
 import { shouldPreferPublicRoute } from "../core/network/fccConnectivity";
@@ -239,6 +240,7 @@ export function CommandCenterRemoteScreen({ onBack }: CommandCenterRemoteScreenP
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + theme.spacing.lg }]}>
+      <SwipeBackEdge onBack={onBack} />
       <View style={styles.headerRow}>
         <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8}>
           <Ionicons name="chevron-back" size={22} color={theme.textPrimary} />

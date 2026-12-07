@@ -67,7 +67,8 @@ export function deriveRemoteViewState(device: Device, state: DeviceState, connec
   // ADR-HEARTH-216: Command Center moved to its own full-width row below this grid, so it no
   // longer counts toward the grid's own column layout (it did, briefly, under ADR-HEARTH-213).
   const utilityButtonCount =
-    ["home", "menu", "mute", "back", "settings", "openSourceList", "browseMedia", "pointerMove"].filter((capability) => has(device, capability as CapabilityId))
+    ["home", "menu", "mute", "settings", "openSourceList", "browseMedia", "pointerMove"] // "back" lives in the header now (ADR-HEARTH-237)
+     .filter((capability) => has(device, capability as CapabilityId))
       .length +
     (hasNativeSleepTimer ? 1 : 0) +
     (canUniversalSleep ? 1 : 0);

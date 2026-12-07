@@ -86,6 +86,13 @@ export function RemoteHeaderRow({
           {isAway ? " · Remote" : ""}
         </Text>
       </View>
+      {has(device, "back") && (
+        // ADR-HEARTH-237 (2026-12-06, Sean: "there needs to be a back button ... useable across all
+        // screens"): the TV's own Back key, here in the header so it's on every tab (remote,
+        // keypad, keyboard), not only in the utility row on the main tab. Its icon (arrow-undo)
+        // and label ("TV Back") keep it distinct from the chevron at the left, which leaves the screen.
+        <CapabilityButton shape="circle" scale={scale} icon="arrow-undo" label="TV Back" onPress={() => onSend("back")} disabled={disabled} />
+      )}
       {hasPower && (
         // ADR-HEARTH-133: Sony/Samsung's single "power" toggle falls back to Wake-on-LAN when the
         // TV can't be reached, so like powerOn below it must stay pressable while disconnected.
