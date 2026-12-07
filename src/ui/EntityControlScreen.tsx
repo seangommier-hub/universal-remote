@@ -21,7 +21,7 @@ import { LockControls } from "./entityControls/LockControls";
 import { SensorTile } from "./entityControls/SensorTile";
 import { EntityControlProps } from "./entityControls/entityControlTypes";
 import { theme } from "./theme";
-import { useSwipeBackGesture } from "./useSwipeBackGesture";
+import { SwipeBackEdge } from "./SwipeBackEdge";
 
 const TOAST_MS = 3500;
 
@@ -137,10 +137,10 @@ export function EntityControlScreen({ device, commandEngine, stateStore, driverR
   const isConnected = state.connection === "connected";
   const reported = availabilityText(state);
   const Controls = CONTROLS[device.category];
-  const swipeBackHandlers = useSwipeBackGesture(onBack);
 
   return (
-    <View style={styles.container} {...swipeBackHandlers}>
+    <View style={styles.container}>
+      <SwipeBackEdge onBack={onBack} />
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + theme.spacing.lg }]}>
         <View style={styles.headerRow}>
           <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to devices" hitSlop={8}>

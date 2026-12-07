@@ -91,7 +91,7 @@ export function UtilityActionsRow({
             disabled={disabled}
           />
         )}
-        {has(device, "back") && <UtilityAction columns={columns} scale={scale} icon="arrow-back-outline" label="Back" onPress={() => onSend("back")} disabled={disabled} />}
+        {/* ADR-HEARTH-237: TV Back moved to the header (RemoteHeaderRow) so it's on every tab. */}
         {/* Real-hardware ask (2026-09-10): "settings and sleep timer should be next to
             eachother" — Samsung only; verified real KEY_TOOLS/KEY_SLEEP codes exist for this
             protocol specifically (see Capability.ts). LG/Roku don't declare these capabilities

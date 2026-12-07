@@ -9,7 +9,7 @@ import { Device } from "../core/types/Device";
 import { DeviceState } from "../core/types/DeviceState";
 import { CapabilityButton } from "./CapabilityButton";
 import { theme } from "./theme";
-import { useSwipeBackGesture } from "./useSwipeBackGesture";
+import { SwipeBackEdge } from "./SwipeBackEdge";
 
 interface LightControlScreenProps {
   device: Device;
@@ -110,10 +110,10 @@ export function LightControlScreen({ device, commandEngine, stateStore, onReconn
     send("setBrightness", { brightness: next });
   }
 
-  const swipeBackHandlers = useSwipeBackGesture(onBack);
 
   return (
-    <View style={styles.container} {...swipeBackHandlers}>
+    <View style={styles.container}>
+      <SwipeBackEdge onBack={onBack} />
     <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + theme.spacing.lg }]}>
       <View style={styles.headerRow}>
         <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to devices" hitSlop={8}>

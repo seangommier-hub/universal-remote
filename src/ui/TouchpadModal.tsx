@@ -6,6 +6,8 @@ import { useTouchpadGesture } from "./useTouchpadGesture";
 
 interface TouchpadModalProps {
   visible: boolean;
+  /** ADR-HEARTH-237: show the TV's Back key here too (browsing in the TV's web browser needs it). */
+  canGoBack?: boolean;
   onSend: (capability: CapabilityId, args?: Record<string, unknown>) => void;
   onClose: () => void;
 }
@@ -16,7 +18,7 @@ interface TouchpadModalProps {
  * navigation, for content (like Family Command Center's own dashboard, shown in the LG's built-in
  * browser) that expects a real cursor, not a TV app's remote-friendly focus order.
  */
-export function TouchpadModal({ visible, onSend, onClose }: TouchpadModalProps) {
+export function TouchpadModal({ visible, canGoBack = false, onSend, onClose }: TouchpadModalProps) {
   const gesture = useTouchpadGesture(
     (dx, dy) => onSend("pointerMove", { dx, dy }),
     () => onSend("pointerClick")
@@ -27,6 +29,12 @@ export function TouchpadModal({ visible, onSend, onClose }: TouchpadModalProps) 
       <View style={styles.container}>
         <View style={styles.header}>
           <Text style={styles.title}>Touchpad</Text>
+          {canGoBack && (
+            <Pressable onPress={() => onSend("back")} style={styles.tvBackButton} accessibilityRole="button" accessibilityLabel="TV Back">
+              <Ionicons name="arrow-undo" size={22} color={theme.textPrimary} />
+              <Text style={styles.tvBackLabel}>Back</Text>
+            </Pressable>
+          )}
           <Pressable onPress={onClose} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Close touchpad">
             <Ionicons name="close" size={28} color={theme.textPrimary} />
           </Pressable>
@@ -51,6 +59,20 @@ const styles = StyleSheet.create({
   },
   title: { color: theme.textPrimary, fontSize: theme.type.title, fontWeight: "700" },
   closeButton: { padding: theme.spacing.sm },
+  tvBackButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.xs,
+    marginLeft: "auto",
+    marginRight: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.md,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.surfaceRaised,
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  tvBackLabel: { color: theme.textPrimary, fontSize: theme.type.body, fontWeight: "600" },
   pad: {
     flex: 1,
     marginHorizontal: theme.spacing.lg,

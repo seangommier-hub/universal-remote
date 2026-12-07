@@ -9,7 +9,7 @@ import { Device } from "../core/types/Device";
 import { DeviceState } from "../core/types/DeviceState";
 import { CapabilityButton } from "./CapabilityButton";
 import { theme } from "./theme";
-import { useSwipeBackGesture } from "./useSwipeBackGesture";
+import { SwipeBackEdge } from "./SwipeBackEdge";
 
 interface VacuumControlScreenProps {
   device: Device;
@@ -111,10 +111,10 @@ export function VacuumControlScreen({ device, commandEngine, stateStore, onRecon
   const workingStatus = typeof state.values.workingStatus === "string" ? state.values.workingStatus : undefined;
   const workingStatusDisplay = workingStatus ? WORKING_STATUS_DISPLAY[workingStatus] : undefined;
 
-  const swipeBackHandlers = useSwipeBackGesture(onBack);
 
   return (
-    <View style={styles.container} {...swipeBackHandlers}>
+    <View style={styles.container}>
+      <SwipeBackEdge onBack={onBack} />
     <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + theme.spacing.lg }]}>
       <View style={styles.headerRow}>
         <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to devices" hitSlop={8}>

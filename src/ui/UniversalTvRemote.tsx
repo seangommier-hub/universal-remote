@@ -36,7 +36,7 @@ import { useKeepScreenAwake } from "./useKeepScreenAwake";
 import { useRePair } from "./useRePair";
 import { useRemoteFitScale } from "./useRemoteFitScale";
 import { useResponsiveScale } from "./useResponsiveScale";
-import { useSwipeBackGesture } from "./useSwipeBackGesture";
+import { SwipeBackEdge } from "./SwipeBackEdge";
 import { useUniversalSleepTimer } from "./useUniversalSleepTimer";
 import { UtilityActionsRow } from "./UtilityActionsRow";
 import { VolumeChannelCard } from "./VolumeChannelCard";
@@ -324,7 +324,6 @@ export function UniversalTvRemote({ device, commandEngine, stateStore, onReconne
     controlsDisabled,
     statusLine,
   } = deriveRemoteViewState(device, state, connectivityMode, reconnectError);
-  const swipeBackHandlers = useSwipeBackGesture(onBack);
 
   // ADR-HEARTH-180: VoiceOver/TalkBack reads this screen once, on focus — a connection status
   // flip (e.g. the TV drops mid-use) or a failed command otherwise has no way to reach someone
@@ -347,11 +346,11 @@ export function UniversalTvRemote({ device, commandEngine, stateStore, onReconne
   }, [commandError]);
 
   return (
-    // Sean, directly (2026-09-12): "add swiping to go back" — panHandlers on this wrapping View,
-    // not the ScrollView itself, so PanResponder's edge-zone/direction-lock logic (see
-    // useSwipeBackGesture) decides whether a touch is a horizontal swipe or a vertical scroll
-    // before either the ScrollView or the swipe gesture claims it.
-    <View style={styles.container} {...swipeBackHandlers}>
+    // Sean, directly (2026-09-12): "add swiping to go back." ADR-HEARTH-237: a left-edge strip on
+    // top of the ScrollView (SwipeBackEdge), because handlers on this wrapper lost the touch to
+    // the scroll view and buttons on iOS.
+    <View style={styles.container}>
+      <SwipeBackEdge onBack={onBack} />
     <RemoteScaleProvider scale={totalScale}>
     <ScrollView
       onLayout={fit.onLayout}
@@ -459,7 +458,6 @@ export function UniversalTvRemote({ device, commandEngine, stateStore, onReconne
       )}
 
       {(has(device, "mute") ||
-        has(device, "back") ||
         has(device, "home") ||
         has(device, "menu") ||
         has(device, "settings") ||
@@ -525,7 +523,7 @@ export function UniversalTvRemote({ device, commandEngine, stateStore, onReconne
       />
 
       <MediaBrowseModal visible={browsing} device={device} commandEngine={commandEngine} onClose={() => setBrowsing(false)} />
-      <TouchpadModal visible={touchpadOpen} onSend={send} onClose={() => setTouchpadOpen(false)} />
+      <TouchpadModal visible={touchpadOpen} canGoBack={has(device, "back")} onSend={send} onClose={() => setTouchpadOpen(false)} />
     </View>
   );
 }
