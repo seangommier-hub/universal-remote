@@ -19,7 +19,7 @@ const NUMBER_ROW = "1234567890";
 const SYMBOL_ROWS = ["-/:;()$&@\"", ".,?!'#%*+="];
 
 /** Max characters shown in the local echo line (the TV, not Hearth, holds the real text). */
-export const ECHO_MAX_CHARS = 28;
+export const ECHO_MAX_CHARS = 100; // ADR-HEARTH-239: the echo is also a YouTube search query now; the line shows its end
 
 function chars(text: string, shift: boolean): KeyboardKey[] {
   return text.split("").map((char) => ({ kind: "char", char: shift ? char.toUpperCase() : char }));

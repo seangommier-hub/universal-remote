@@ -157,6 +157,14 @@ export type CapabilityId =
   // pointer-socket equivalent documented in either's own primary source).
   | "pointerMove"
   | "pointerClick"
+  // ADR-HEARTH-239 (2026-12-06, Sean: "the alphabetic keypad doesn't work on youtube and other apps
+  // search bar"): YouTube, Netflix, Prime and similar TV apps draw their own letter grid instead of
+  // the webOS system keyboard, so textEntry's ssap://com.webos.service.ime/insertText has no field to
+  // type into there (a Bluetooth keyboard doesn't work in them either). appSearch opens an app
+  // straight on a search for the given text instead. args: { service: "youtube", query }.
+  // LG: system.launcher/launch with YouTube's results URL as contentId, the deep link LG/Home
+  // Assistant users report working (community.home-assistant.io "TV LG - youtube play").
+  | "appSearch"
   // Squirrel feeder integration (2026-09-20, ADR-HEARTH-104): a single fire-and-forget manual
   // dispense request, sourced from that project's own real ESP32 HTTP API — POST /dispense (see
   // squirrel-feeder/src/network.cpp's handleDispense) either queues a dispense or returns HTTP

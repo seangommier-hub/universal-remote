@@ -66,6 +66,7 @@ const VERBS: Record<CapabilityId, string> = {
   playMedia: "played media on",
   pointerMove: "moved the pointer on",
   pointerClick: "clicked on",
+  appSearch: "searched",
 };
 
 /** Buttons pressed dozens of times while navigating; a successful press is not worth a line (failures still are). */

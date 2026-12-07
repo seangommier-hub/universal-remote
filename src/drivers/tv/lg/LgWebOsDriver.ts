@@ -89,6 +89,7 @@ const LG_CAPABILITIES: CapabilityId[] = [
   // situation as CONTROL_INPUT_TEXT above before textEntry existed. No re-pairing needed.
   "pointerMove",
   "pointerClick",
+  "appSearch",
 ];
 
 // See Capability.ts's playPause entry. "playing"/"paused" map directly off the TV's own
@@ -829,6 +830,17 @@ export class LgWebOsDriver implements DeviceDriver {
         // launch regardless of whether 'service' or 'appId' triggered it, through one generic,
         // brand-agnostic field — same pattern RokuEcpDriver.ts already established.
         this.patchValues(device.id, { lastAction: `launch:${directAppId ?? service}`, playbackState: "stopped", lastLaunchedAppId: resolvedAppId });
+        return;
+      }
+      case "appSearch": {
+        // ADR-HEARTH-239: see Capability.ts. Only YouTube has a known search deep link on webOS.
+        const service = command.args?.service;
+        const query = typeof command.args?.query === "string" ? command.args.query.trim() : "";
+        if (service !== "youtube") throw new Error(`appSearch only supports YouTube on LG (got ${String(service)})`);
+        if (!query) throw new Error("appSearch requires a non-empty 'query'");
+        const contentId = `https://www.youtube.com/results?search_query=${encodeURIComponent(query).replace(/%20/g, "+")}`;
+        await client.call("ssap://system.launcher/launch", { id: LG_APP_IDS.youtube, contentId });
+        this.patchValues(device.id, { lastAction: "launch:youtube", playbackState: "stopped", lastLaunchedAppId: LG_APP_IDS.youtube });
         return;
       }
       case "inputSelection": {

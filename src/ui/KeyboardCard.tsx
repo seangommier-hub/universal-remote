@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { fireHapticClick } from "./CapabilityButton";
+import { CapabilityButton, fireHapticClick } from "./CapabilityButton";
 import { KeyboardKey, KeyboardLayer, keyboardRows } from "./onScreenKeyboard";
 import { remoteCardStyles } from "./remoteCardStyles";
 import { useRemoteScaled } from "./RemoteScaleContext";
@@ -19,6 +19,10 @@ interface KeyboardCardProps {
   onKey: (char: string) => void;
   onBackspace: () => void;
   onEnter: () => void;
+  /** ADR-HEARTH-239: present when the TV can open YouTube on a search. YouTube (and Netflix, Prime,
+   * ...) draw their own letter grid, so typed keys never reach their search bar; this sends the
+   * typed text as a YouTube search instead. */
+  onSearchYouTube?: () => void;
 }
 
 /**
@@ -26,7 +30,7 @@ interface KeyboardCardProps {
  * phone's. Every tap is sent to the TV immediately, one key at a time, the same way the Keypad tab
  * sends digits, so it works where a finished-string "Send" never did.
  */
-export function KeyboardCard({ echo, disabled, canSubmit, onKey, onBackspace, onEnter }: KeyboardCardProps) {
+export function KeyboardCard({ echo, disabled, canSubmit, onKey, onBackspace, onEnter, onSearchYouTube }: KeyboardCardProps) {
   const { size, font } = useRemoteScaled();
   const [layer, setLayer] = useState<KeyboardLayer>("letters");
   const [shift, setShift] = useState(false);
@@ -60,7 +64,7 @@ export function KeyboardCard({ echo, disabled, canSubmit, onKey, onBackspace, on
     <View style={[remoteCardStyles.card, { padding: size(theme.spacing.md), gap: size(theme.spacing.sm), borderRadius: size(theme.radius.lg) }]}>
       <View style={styles.header}>
         <Text style={[remoteCardStyles.cardLabel, { fontSize: font(theme.type.label) }]}>Type on the TV</Text>
-        <Text style={[styles.echo, { fontSize: font(theme.type.body) }]} numberOfLines={1}>
+        <Text style={[styles.echo, { fontSize: font(theme.type.body) }]} numberOfLines={1} ellipsizeMode="head">
           {echo.length > 0 ? echo : "—"}
         </Text>
       </View>
@@ -80,6 +84,19 @@ export function KeyboardCard({ echo, disabled, canSubmit, onKey, onBackspace, on
           ))}
         </View>
       ))}
+      {onSearchYouTube && (
+        <View style={{ gap: size(theme.spacing.xs) }}>
+          <CapabilityButton
+            label="Search YouTube for this"
+            icon="logo-youtube"
+            onPress={onSearchYouTube}
+            disabled={disabled || echo.trim().length === 0}
+          />
+          <Text style={[styles.hint, { fontSize: font(theme.type.caption) }]}>
+            YouTube, Netflix and similar apps use their own letter grid, so typing doesn't reach their search bar. For YouTube, type here and tap Search.
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -148,6 +165,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.spacing.sm },
   echo: { flex: 1, color: theme.textPrimary, fontWeight: "700", textAlign: "right" },
   row: { flexDirection: "row", justifyContent: "center" },
+  hint: { color: theme.textTertiary, textAlign: "center" },
   key: {
     flex: 1,
     minWidth: 0,
