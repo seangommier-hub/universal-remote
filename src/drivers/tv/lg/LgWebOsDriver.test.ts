@@ -1,4 +1,4 @@
-import { LgWebOsDriver, LG_WEBOS_DRIVER_ID } from "./LgWebOsDriver";
+import { LgWebOsDriver, LG_WEBOS_DRIVER_ID, POWER_ON_SETUP_SETTLE_MS, POWER_ON_VOLUME } from "./LgWebOsDriver";
 import { flushMicrotasks, installMockWebSocket, MockWebSocket } from "../../../testUtils/mockWebSocket";
 import { Device } from "../../../core/types/Device";
 import { loadFamilyCommandCenterConfigSafely } from "../../../discovery/familyCommandCenterConfig";
@@ -371,22 +371,34 @@ describe("LgWebOsDriver", () => {
     expect(result.state?.power).toBe("off");
   });
 
-  test("volumeUp calls ssap://audio/volumeUp then re-reads real volume from the TV", async () => {
-    await connectDriver(driver);
+  // ADR-HEARTH-235: volume is held down for continuous change now, so each step no longer pays a
+  // getVolume read-back; the cached level moves by one and the heartbeat corrects any drift.
+  test("volumeUp sends ssap://audio/volumeUp once and steps the cached volume by one, with no read-back", async () => {
+    await connectDriver(driver); // volume 15
     const socket = MockWebSocket.latest();
+    const sentBefore = socket.sentMessages.length;
 
     const resultPromise = driver.executeCommand(device, { deviceId: device.id, capability: "volumeUp" });
     const upSent = JSON.parse(socket.sentMessages[socket.sentMessages.length - 1]);
     expect(upSent.uri).toBe("ssap://audio/volumeUp");
     socket.simulateMessage({ type: "response", id: upSent.id, payload: { returnValue: true } });
 
-    await Promise.resolve();
-    const readSent = JSON.parse(socket.sentMessages[socket.sentMessages.length - 1]);
-    expect(readSent.uri).toBe("ssap://audio/getVolume");
-    socket.simulateMessage({ type: "response", id: readSent.id, payload: { returnValue: true, volume: 17, mute: false } });
-
     const result = await resultPromise;
-    expect(result.state?.volume).toBe(17);
+    expect(result.state?.volume).toBe(16);
+    expect(socket.sentMessages.length).toBe(sentBefore + 1);
+  });
+
+  test("volumeDown steps the cached volume down by one and never below 0", async () => {
+    await connectDriver(driver); // volume 15
+    const socket = MockWebSocket.latest();
+    for (let i = 0; i < 17; i++) {
+      const resultPromise = driver.executeCommand(device, { deviceId: device.id, capability: "volumeDown" });
+      const sent = JSON.parse(socket.sentMessages[socket.sentMessages.length - 1]);
+      expect(sent.uri).toBe("ssap://audio/volumeDown");
+      socket.simulateMessage({ type: "response", id: sent.id, payload: { returnValue: true } });
+      await resultPromise;
+    }
+    expect((await driver.getState(device)).values.volume).toBe(0);
   });
 
   // ADR-HEARTH-179: setVolume sets an exact, already-known value — unlike volumeUp/volumeDown
@@ -1266,6 +1278,59 @@ describe("LgWebOsDriver reconnect burst after Wake-on-LAN", () => {
     expect(MockWebSocket.instances.length).toBe(burstAttempts);
     await jest.advanceTimersByTimeAsync(1500);
     expect(MockWebSocket.instances.length).toBe(burstAttempts + 1);
+  });
+
+  // ADR-HEARTH-235: after Hearth's own Power On, the TV is sent to its Home screen (not the last
+  // input, which can be a no-signal tuner showing snow) and its volume is set to 10.
+  test("after Power On connects, sets the volume to 10 and opens the webOS Home app", async () => {
+    await driver.executeCommand(offDevice, powerOn);
+    await jest.advanceTimersByTimeAsync(WAKE_BURST_INTERVAL_MS);
+    await answerLatestAttempt();
+    const socket = MockWebSocket.latest();
+    expect((await driver.getState(offDevice)).connection).toBe("connected");
+
+    await jest.advanceTimersByTimeAsync(POWER_ON_SETUP_SETTLE_MS);
+    const volume = JSON.parse(socket.sentMessages[socket.sentMessages.length - 1]);
+    expect(volume.uri).toBe("ssap://audio/setVolume");
+    expect(volume.payload).toEqual({ volume: 10 });
+    expect(POWER_ON_VOLUME).toBe(10);
+    socket.simulateMessage({ type: "response", id: volume.id, payload: { returnValue: true } });
+    await flushMicrotasks();
+    expect((await driver.getState(offDevice)).values.volume).toBe(10);
+
+    const launch = JSON.parse(socket.sentMessages[socket.sentMessages.length - 1]);
+    expect(launch.uri).toBe("ssap://system.launcher/launch");
+    expect(launch.payload).toEqual({ id: "com.webos.app.home" });
+    socket.simulateMessage({ type: "response", id: launch.id, payload: { returnValue: true } });
+    await flushMicrotasks();
+    expect((await driver.getState(offDevice)).values.lastAction).toBe("home");
+  });
+
+  test("falls back to the HOME key when the Home app launch is refused (older webOS)", async () => {
+    await driver.executeCommand(offDevice, powerOn);
+    await jest.advanceTimersByTimeAsync(WAKE_BURST_INTERVAL_MS);
+    await answerLatestAttempt();
+    const socket = MockWebSocket.latest();
+    await jest.advanceTimersByTimeAsync(POWER_ON_SETUP_SETTLE_MS);
+    const volume = JSON.parse(socket.sentMessages[socket.sentMessages.length - 1]);
+    socket.simulateMessage({ type: "response", id: volume.id, payload: { returnValue: true } });
+    await flushMicrotasks();
+    const launch = JSON.parse(socket.sentMessages[socket.sentMessages.length - 1]);
+    expect(launch.uri).toBe("ssap://system.launcher/launch");
+    socket.simulateMessage({ type: "error", id: launch.id, error: "404 no such app" });
+    await jest.advanceTimersByTimeAsync(0);
+    const last = JSON.parse(socket.sentMessages[socket.sentMessages.length - 1]);
+    expect(last.uri).toBe("ssap://com.webos.service.networkinput/getPointerInputSocket");
+  });
+
+  test("a normal reconnect (no Power On from Hearth) leaves the screen and volume alone", async () => {
+    const connectPromise = driver.connect(offDevice).catch(() => undefined);
+    await answerLatestAttempt();
+    await connectPromise;
+    const socket = MockWebSocket.latest();
+    const sentAfterConnect = socket.sentMessages.length;
+    await jest.advanceTimersByTimeAsync(POWER_ON_SETUP_SETTLE_MS * 2);
+    expect(socket.sentMessages.length).toBe(sentAfterConnect);
   });
 
   test("disconnect() during the burst cancels it", async () => {

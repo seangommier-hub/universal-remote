@@ -7,6 +7,7 @@ import { has } from "./hasCapability";
 import { ROCKER_LABEL_MAX_FONT_MULTIPLIER, scaleFont, shouldShowRockerLabel } from "./remoteScale";
 import { remoteCardStyles } from "./remoteCardStyles";
 import { theme } from "./theme";
+import { useRockerHoldRepeat } from "./useRockerHoldRepeat";
 import { useDpadSwipeGesture } from "./useDpadSwipeGesture";
 import { useHoldRepeat } from "./useHoldRepeat";
 
@@ -66,6 +67,8 @@ export function DpadCluster({
     () => onSend("directionalNavigation", { direction: "right" }),
     () => onSeekDirection("right")
   );
+  // ADR-HEARTH-235: volume and channel repeat while held, like a real remote.
+  const rocker = useRockerHoldRepeat(onSend, disabled);
   const showRockerLabel = shouldShowRockerLabel(scale);
   const rockerLabelSizing = { fontSize: scaleFont(theme.type.caption, scale), letterSpacing: 0.5 * scale };
   return (
@@ -89,7 +92,9 @@ export function DpadCluster({
                 scale={scale}
                 icon="chevron-up"
                 label="Vol +"
-                onPress={() => onSend("volumeUp")}
+                onPress={() => {}}
+                onPressIn={rocker.volumeUp.onPressIn}
+                onPressOut={rocker.volumeUp.onPressOut}
                 disabled={disabled}
                 containerStyle={styles.dpadArrow}
               />
@@ -101,7 +106,9 @@ export function DpadCluster({
                 scale={scale}
                 icon="chevron-down"
                 label="Vol -"
-                onPress={() => onSend("volumeDown")}
+                onPress={() => {}}
+                onPressIn={rocker.volumeDown.onPressIn}
+                onPressOut={rocker.volumeDown.onPressOut}
                 disabled={disabled}
                 containerStyle={styles.dpadArrow}
               />
@@ -195,7 +202,9 @@ export function DpadCluster({
                 scale={scale}
                 icon="chevron-up"
                 label="Ch +"
-                onPress={() => onSend("channelUp")}
+                onPress={() => {}}
+                onPressIn={rocker.channelUp.onPressIn}
+                onPressOut={rocker.channelUp.onPressOut}
                 disabled={disabled}
                 containerStyle={styles.dpadArrow}
               />
@@ -207,7 +216,9 @@ export function DpadCluster({
                 scale={scale}
                 icon="chevron-down"
                 label="Ch -"
-                onPress={() => onSend("channelDown")}
+                onPress={() => {}}
+                onPressIn={rocker.channelDown.onPressIn}
+                onPressOut={rocker.channelDown.onPressOut}
                 disabled={disabled}
                 containerStyle={styles.dpadArrow}
               />
