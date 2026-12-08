@@ -39,6 +39,7 @@ import { appNavigationRef } from "./src/ui/appNavigation";
 import { useActivities } from "./src/ui/useActivities";
 import { ActivityRunModal } from "./src/ui/ActivityRunModal";
 import { UpdateBanner } from "./src/ui/UpdateBanner";
+import { UpdateReadyModal } from "./src/ui/UpdateReadyModal";
 import { FeederTabScreen } from "./src/ui/FeederTabScreen";
 import { PantryTabScreen } from "./src/ui/PantryTabScreen";
 import { BedtimeScreen } from "./src/ui/BedtimeScreen";
@@ -508,15 +509,32 @@ function HearthApp() {
 }
 
 /**
- * Floats the update banner (ADR-HEARTH-084/086) above whichever tab is active, instead of only
- * inside DeviceListScreen (ADR-HEARTH-243) -- Sean reported missing a published fix because he
- * wasn't on the Devices tab when the silent background check (App.tsx's AppState/foreground
- * effects) downloaded it. `pointerEvents="box-none"` on the wrapper so the transparent space
- * around the banner doesn't eat taps on whatever tab is underneath it; the banner itself still
- * receives its own Restart/Dismiss taps.
+ * Surfaces update status above whichever tab is active, instead of only inside DeviceListScreen
+ * (ADR-HEARTH-243) -- Sean reported missing a published fix because he wasn't on the Devices tab
+ * when the silent background check (App.tsx's AppState/foreground effects) downloaded it.
+ *
+ * "downloaded" is the one status that actually matters for not missing an update, so it renders as
+ * a full-screen blocking UpdateReadyModal rather than a dismissable banner -- Sean asked for this
+ * explicitly (2026-12-07) after the banner version still got missed (Leah's phone hit the static/
+ * noise bug a fix had already shipped for, because the OTA publish hadn't reached her yet and even
+ * once it does, a corner-of-screen banner is too easy to glance past). Forcing a blocking
+ * interstitial is deliberately out of bounds for a public app, but Hearth only ever runs on this
+ * one household's phones, so the usual "don't interrupt the user" caution doesn't apply the same
+ * way here. "Later" still exists (ADR-HEARTH-017/084/086: no auto-reload mid-command) -- it just
+ * re-shows next launch/foreground instead of staying dismissed, since `updateBanner` state isn't
+ * cleared by "Later", only by actually applying the update.
+ *
+ * The other, purely informational statuses ("checking"/"error"/"up-to-date" -- all only ever set
+ * from the Devices tab's manual "Check for Updates" button, never from the silent background
+ * check) stay as the small non-blocking banner, since there's nothing to miss there: the person is
+ * already looking at the screen that triggered them. `pointerEvents="box-none"` on that banner's
+ * wrapper so the transparent space around it doesn't eat taps on whatever tab is underneath it.
  */
 function GlobalUpdateBanner(props: { status: "checking" | "downloaded" | "error" | "up-to-date" | null; onApply: () => void; onDismiss: () => void }) {
   const insets = useSafeAreaInsets();
+  if (props.status === "downloaded") {
+    return <UpdateReadyModal visible onApply={props.onApply} onLater={props.onDismiss} />;
+  }
   if (!props.status) return null;
   return (
     <View style={[styles.updateBannerOverlay, { top: insets.top + theme.spacing.sm }]} pointerEvents="box-none">
