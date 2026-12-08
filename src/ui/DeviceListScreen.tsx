@@ -34,7 +34,6 @@ import { useNowSummary } from "./useNowSummary";
 import { NewDevicesBanner } from "./NewDevicesBanner";
 import { OfflineAlertBanner } from "./OfflineAlertBanner";
 import { TokenUpgradeBanner } from "./TokenUpgradeBanner";
-import { UpdateBanner } from "./UpdateBanner";
 import { useNowPlaying } from "./useNowPlaying";
 
 const ADD_PICKER_SEARCH_AFTER = 6;
@@ -69,9 +68,6 @@ interface DeviceListScreenProps {
   onCheckForUpdates: () => void;
   /** Opens the Assist text-box screen (ADR-HEARTH-183) for the given Home Assistant instance; the header button that calls this only ever shows once at least one Home Assistant device is on the list. */
   onOpenHomeAssistantAssist: (instanceId: string) => void;
-  updateBanner: { status: "checking" | "downloaded" | "error" | "up-to-date" } | null;
-  onApplyUpdate: () => void;
-  onDismissUpdateBanner: () => void;
   /** Unpairs a device (disconnects it, removes it from the registry and from persisted storage) — triggered by a long-press, confirmed first since it's not reversible from this screen. */
   onRemove: (device: Device) => void;
   /** Retries connecting a device now; used by the offline banner's Retry (ADR-HEARTH-172). */
@@ -127,9 +123,6 @@ export function DeviceListScreen({
   onOpenCommandCenterRemote,
   onCheckForUpdates,
   onOpenHomeAssistantAssist,
-  updateBanner,
-  onApplyUpdate,
-  onDismissUpdateBanner,
   onRemove,
   onReconnect,
   onEditAddress,
@@ -256,7 +249,6 @@ export function DeviceListScreen({
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       <OfflineAlertBanner devices={devices} stateStore={stateStore} driverRegistry={driverRegistry} commandEngine={commandEngine} fccConfigured={fccConfigured} onReconnect={onReconnect} onOpenDevice={onSelect} />
       <TokenUpgradeBanner fccConfigured={fccConfigured} onJoinWithCode={onJoinWithCode} />
-      {updateBanner && <UpdateBanner status={updateBanner.status} onApply={onApplyUpdate} onDismiss={onDismissUpdateBanner} />}
       <NewDevicesBanner count={newDeviceCount} onReview={onDiscover} onDismiss={onDismissNewDevices} />
 
       {/* Real bug found live (2026-09-12): a horizontal FlatList's data-item cells rendered at a

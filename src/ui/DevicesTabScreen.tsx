@@ -70,10 +70,8 @@ interface DevicesTabScreenProps {
   runtime: HearthRuntime;
   devices: Device[];
   activities: ReturnType<typeof useActivities>;
-  updateBanner: { status: "checking" | "downloaded" | "error" | "up-to-date" } | null;
+  /** ADR-HEARTH-243: the downloaded/checking/error banner itself now renders globally in App.tsx, visible on every tab; this screen only triggers a manual check. */
   onCheckForUpdates: () => void;
-  onApplyUpdate: () => void;
-  onDismissUpdateBanner: () => void;
   onDeviceAdded: (device: Device) => Device;
   onReconnect: (device: Device) => Promise<void>;
   /** ADR-HEARTH-223: forgets a device's saved pairing and pairs it again, keeping the same device (and saving the new pairing). */
@@ -97,10 +95,7 @@ export function DevicesTabScreen({
   runtime,
   devices,
   activities,
-  updateBanner,
   onCheckForUpdates,
-  onApplyUpdate,
-  onDismissUpdateBanner,
   onDeviceAdded,
   onReconnect,
   onRePair,
@@ -443,9 +438,6 @@ export function DevicesTabScreen({
           onOpenCommandCenterRemote={() => setScreen({ name: "fcc-remote" })}
           onCheckForUpdates={onCheckForUpdates}
           onOpenHomeAssistantAssist={(instanceId) => setScreen({ name: "ha-assist", instanceId })}
-          updateBanner={updateBanner}
-          onApplyUpdate={onApplyUpdate}
-          onDismissUpdateBanner={onDismissUpdateBanner}
           onRemove={onRemoveDevice}
           onReconnect={onReconnect}
           onEditAddress={(device) => setScreen({ name: "edit-address", device })}

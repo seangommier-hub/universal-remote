@@ -4,7 +4,7 @@ import "./src/demo/demoFontScalePreload";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, AppStateStatus, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { NavigationContainer } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
@@ -38,6 +38,7 @@ import { usePairLinkListener } from "./src/ui/usePairLinkListener";
 import { appNavigationRef } from "./src/ui/appNavigation";
 import { useActivities } from "./src/ui/useActivities";
 import { ActivityRunModal } from "./src/ui/ActivityRunModal";
+import { UpdateBanner } from "./src/ui/UpdateBanner";
 import { FeederTabScreen } from "./src/ui/FeederTabScreen";
 import { PantryTabScreen } from "./src/ui/PantryTabScreen";
 import { BedtimeScreen } from "./src/ui/BedtimeScreen";
@@ -449,10 +450,7 @@ function HearthApp() {
                   runtime={runtime}
                   devices={devicesTabDevices}
                   activities={activities}
-                  updateBanner={updateBanner}
                   onCheckForUpdates={() => runUpdateCheck(true)}
-                  onApplyUpdate={() => applyDownloadedUpdateAsync()}
-                  onDismissUpdateBanner={() => setUpdateBanner(null)}
                   onDeviceAdded={handleDeviceAdded}
                   onReconnect={handleReconnect}
                   onRePair={handleRePair}
@@ -497,10 +495,33 @@ function HearthApp() {
           onRetryFailed={activities.retryFailed}
           onDismiss={activities.dismissRun}
         />
+        <GlobalUpdateBanner
+          status={updateBanner?.status ?? null}
+          onApply={() => applyDownloadedUpdateAsync()}
+          onDismiss={() => setUpdateBanner(null)}
+        />
         <StatusBar style="light" />
         </IphoneSafeAreaEmulation>
       </SafeAreaProvider>
     </GestureHandlerRootView>
+  );
+}
+
+/**
+ * Floats the update banner (ADR-HEARTH-084/086) above whichever tab is active, instead of only
+ * inside DeviceListScreen (ADR-HEARTH-243) -- Sean reported missing a published fix because he
+ * wasn't on the Devices tab when the silent background check (App.tsx's AppState/foreground
+ * effects) downloaded it. `pointerEvents="box-none"` on the wrapper so the transparent space
+ * around the banner doesn't eat taps on whatever tab is underneath it; the banner itself still
+ * receives its own Restart/Dismiss taps.
+ */
+function GlobalUpdateBanner(props: { status: "checking" | "downloaded" | "error" | "up-to-date" | null; onApply: () => void; onDismiss: () => void }) {
+  const insets = useSafeAreaInsets();
+  if (!props.status) return null;
+  return (
+    <View style={[styles.updateBannerOverlay, { top: insets.top + theme.spacing.sm }]} pointerEvents="box-none">
+      <UpdateBanner status={props.status} onApply={props.onApply} onDismiss={props.onDismiss} />
+    </View>
   );
 }
 
@@ -516,4 +537,5 @@ export default function App() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background },
   loading: { flex: 1, backgroundColor: theme.background, alignItems: "center", justifyContent: "center", gap: theme.spacing.md },
+  updateBannerOverlay: { position: "absolute", left: 0, right: 0, paddingHorizontal: theme.spacing.md, zIndex: 50 },
 });
