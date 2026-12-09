@@ -9,16 +9,14 @@
       "distribution": "internal",
       "channel": "development",
       "ios": {
-        "simulator": false,
-        "credentialsSource": "local"
+        "simulator": false
       }
     },
     "preview": {
       "distribution": "internal",
       "channel": "preview",
       "ios": {
-        "simulator": false,
-        "credentialsSource": "local"
+        "simulator": false
       }
     },
     "family": {
