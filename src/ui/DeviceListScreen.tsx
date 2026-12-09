@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as Updates from "expo-updates";
 import { CommandEngine } from "../core/engine/CommandEngine";
 import { DriverRegistry } from "../core/drivers/DriverRegistry";
 import { StateStore } from "../core/state/StateStore";
@@ -37,6 +38,16 @@ import { TokenUpgradeBanner } from "./TokenUpgradeBanner";
 import { useNowPlaying } from "./useNowPlaying";
 
 const ADD_PICKER_SEARCH_AFTER = 6;
+
+/** ADR-HEARTH-243 debug aid: shows which OTA update (if any) is actually running, since
+ * `Updates.updateId` is null on the originally-embedded build (never fetched any OTA update at
+ * all) and on an "Expo Go"/dev-client session (expo-updates disabled there), distinct cases worth
+ * telling apart at a glance rather than from a phone-call description. */
+function buildInfoLabel(): string {
+  if (!Updates.isEnabled) return "embedded (OTA disabled)";
+  if (!Updates.updateId) return "embedded (no OTA applied yet)";
+  return `${Updates.channel ?? "no-channel"} · ${Updates.updateId.slice(0, 8)}`;
+}
 
 interface DeviceListScreenProps {
   devices: Device[];
@@ -203,6 +214,13 @@ export function DeviceListScreen({
               little width, found live 2026-09-28. */}
           <Text style={styles.subtitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
             {connectivityMode === "away" ? "Remote — away from home" : "One home. One remote."}
+          </Text>
+          {/* ADR-HEARTH-243 debug aid (Sean, 2026-12-08): a multi-round "it's not updating" / "it's
+              up to date" back-and-forth over chat had no way to settle which bundle was actually
+              running on his phone without guessing from a vague yes/no. This makes it a glance,
+              not a guess -- remove once the update-delivery mystery is actually resolved. */}
+          <Text style={styles.buildInfo} numberOfLines={1}>
+            build {buildInfoLabel()}
           </Text>
         </View>
         <Pressable
@@ -471,6 +489,7 @@ const styles = StyleSheet.create({
   // fixed-width Home/Away badge past headerText into the first header icon. The title gives way instead.
   title: { color: theme.textPrimary, fontSize: theme.type.display, fontWeight: "700", flexShrink: 1 },
   subtitle: { color: theme.textSecondary, fontSize: theme.type.body },
+  buildInfo: { color: theme.textTertiary, fontSize: theme.type.caption },
   // flexWrap: at large text sizes the switch drops under the label instead of squeezing it to "CONN...".
   sectionLabelRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: theme.spacing.sm, rowGap: theme.spacing.xs, marginTop: theme.spacing.lg, marginBottom: theme.spacing.sm },
   // ADR-HEARTH-194: holds the Now/All switch plus (in All mode) the existing Group-by switch, wrapping onto its own line at large text sizes the same way sectionLabelRow's own children already do.
